@@ -7,7 +7,7 @@ import System.FilePath    ((</>))
 import qualified Paths_LayeredHaskell_make as LHMake (version)
 
 import LHMake.Data.Feature 
-    (superimpose, 
+    (superimpose, superimposeUpp, 
      list, listAll, listDeps, 
      generate)
 import LHMake.Text.Label  (infoLabel, hintLabel, warnLabel, errLabel)
@@ -31,6 +31,7 @@ main = do
         [] -> do
             names <- getNames
             superimpose names src
+            superimposeUpp src
         -- General information
         ["help"]    -> help
         ["version"] -> version
@@ -56,6 +57,7 @@ main = do
             putStrLn $ warnLabel "Proceeding as if there were none..."
             names <- getNames
             superimpose names src
+            superimposeUpp src
             putStrLn $ hintLabel "For a list of all commands, pass `help' as an argument to LayeredHaskell-make."
     where
         getNames = do

@@ -30,7 +30,6 @@ import qualified Data.Sequence as Seq
 import LH.Data.Error (quotes, (<+>))
 import LH.Data.SrcLoc
 import LH.Feature.AbsSyn
-import LH.Feature.Parser.Error
 import LH.Text.Lexer
 import LH.Text.Parser.Monad
 import LH.Text.Token
@@ -150,7 +149,7 @@ lexer f = scanToken >>= f
 parseProgram :: Text -> Either LHsTextError (Seq (L LHsDecl))
 parseProgram = runLHsParser (beginProgram >> program)
 
--- | Reports a token that the parser did not expect.
+-- | Reports a token that the parser didn't expect.
 parseError :: LHsLexeme -> LHsParser a
 parseError (LHsLexeme sp tok) = do
     st <- get

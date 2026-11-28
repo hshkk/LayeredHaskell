@@ -11,14 +11,19 @@ Stability   : experimental
 
 This module provides definitions for tokens.
 -}
+{-# LANGUAGE OverloadedStrings #-}
 module LH.Text.Token (
     -- * Tokens
     LHsToken (..),
+    -- ** Pretty-printing
+    pprToken,
     -- ** Properties
     isKeyword, isOperator, isVirtual
     ) where
 
 import Data.Text (Text)
+
+import qualified Data.Text as Text (pack)
 
 -- | A token.
 data LHsToken
@@ -92,6 +97,53 @@ data LHsToken
     -- End-of-file
     | LHsTkEOF             -- ^ The token indicating end-of-file (EOF).
     deriving (Eq, Show)
+
+-- | Pretty-prints a token. 
+--   Note that virtual tokens and 'LHsTkEOF' are pretty-printed as the empty string.
+pprToken :: LHsToken -> Text
+pprToken (LHsTkVar x)    = x
+pprToken (LHsTkCon c)    = c
+pprToken (LHsTkInt n)    = Text.pack (show n)
+pprToken LHsTkArrow      = "->"
+pprToken LHsTkPlus       = "+"
+pprToken LHsTkMinus      = "-"
+pprToken LHsTkTimes      = "*"
+pprToken LHsTkOr         = "||"
+pprToken LHsTkAnd        = "&&"
+pprToken LHsTkLt         = "<"
+pprToken LHsTkGt         = ">"
+pprToken LHsTkLte        = "<="
+pprToken LHsTkGte        = ">="
+pprToken LHsTkEqEq       = "=="
+pprToken LHsTkNotEq      = "/="
+pprToken LHsTkDot        = "."
+pprToken LHsTkDollar     = "$"
+pprToken LHsTkColon      = ":"
+pprToken LHsTkPlusPlus   = "++"
+pprToken LHsTkExclExcl   = "!!"
+pprToken LHsTkLam        = "\\"
+pprToken LHsTkEq         = "="
+pprToken LHsTkPipe       = "|"
+pprToken LHsTkColonColon = "::"
+pprToken LHsTkLParen     = "("
+pprToken LHsTkRParen     = ")"
+pprToken LHsTkLBrack     = "["
+pprToken LHsTkRBrack     = "]"
+pprToken LHsTkComma      = ","
+pprToken LHsTkUnderscore = "_"
+pprToken LHsTkLet        = "let"
+pprToken LHsTkIn         = "in"
+pprToken LHsTkCase       = "case"
+pprToken LHsTkOf         = "of"
+pprToken LHsTkData       = "data"
+pprToken LHsTkType       = "type"
+pprToken LHsTkIf         = "if"
+pprToken LHsTkThen       = "then"
+pprToken LHsTkElse       = "else"
+pprToken LHsTkVOpen      = ""
+pprToken LHsTkVClose     = ""
+pprToken LHsTkVSemi      = ""
+pprToken LHsTkEOF        = ""
 
 -- | Is a given token a keyword?
 isKeyword :: LHsToken -> Bool

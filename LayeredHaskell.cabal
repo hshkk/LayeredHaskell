@@ -79,7 +79,8 @@ library
         LH.Data.SrcLoc
         LH.Feature.AbsSyn
         LH.Feature.Parser
-        LH.Feature.Parser.Error
+        LH.Feature.Upp.AbsSyn
+        LH.Feature.Upp.Parser
         LH.Text.Lexer
         LH.Text.Token
         LH.Text.Parser.Monad
@@ -90,7 +91,8 @@ library
     autogen-modules:
         LH.Feature.AbsSyn
         LH.Feature.Parser
-        LH.Feature.Parser.Error
+        LH.Feature.Upp.AbsSyn
+        LH.Feature.Upp.Parser
 
     -- LANGUAGE extensions used by modules in this package.
     -- other-extensions:

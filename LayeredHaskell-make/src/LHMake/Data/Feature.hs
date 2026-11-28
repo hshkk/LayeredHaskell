@@ -19,7 +19,7 @@ module LHMake.Data.Feature (
     -- ** Registries
     Registry, registry,
     -- ** Superimposing features
-    FeatureSet, resolve, superimpose,
+    FeatureSet, resolve, superimpose, superimposeUpp,
     -- ** Listing features
     list, listAll, listDeps,
     -- ** Listing feature combinations
@@ -35,7 +35,7 @@ module LHMake.Data.Feature (
 import Control.Monad    (forM, forM_, unless, when)
 import Data.Bifunctor   (first)
 import Data.Functor     (void)
-import Data.List        (intercalate)
+import Data.List        (intercalate, sortOn)
 import Data.Map         (Map)
 import Data.Maybe       (maybeToList)
 import Data.Set         (Set)
@@ -51,11 +51,12 @@ import qualified Language.Haskell.Exts as H
 import qualified Data.Graph as Graph
 import qualified Data.Map   as Map
 import qualified Data.Set   as Set
+import qualified Data.Text  as Text
 
 import LHMake.Control.Superimposition ((-->), parseMode)
 import LHMake.Data.Error              (LHsMakeError)
 import LHMake.Text.Happy.Pretty       (pprHappy)
-import LHMake.Text.Label              (infoLabel, errLabel)
+import LHMake.Text.Label              (infoLabel, hintLabel, warnLabel, errLabel)
 
 -------------------------------------------------------------------------------
 -- Features
@@ -141,8 +142,7 @@ type Registry = Map FeatureName Feature
 registry :: Registry
 registry = Map.fromList
     [ ("E", feature "Expressions"
-                    [ "E" </> "AbsSyn" <.> "hs"
-                    , "E" </> "Parser" </> "Error" <.> "hs" ]
+                    ["E" </> "AbsSyn" <.> "hs"]
                     (Just ("E" </> "Parser" <.> "y"))
                     None
                     None
@@ -312,20 +312,56 @@ merge reg names = case resolve reg names of
 --
 --   Note that 'superimpose' will write to a file /only/ if its contents have changed.
 superimpose :: [FeatureName] -> FilePath -> IO ()
-superimpose names dir = do
+superimpose = superimposeWith id
+
+-- | Invokes 'superimpose' with the most expressive (i.e., /uppermost/) layer,
+--   which is a feature combination maximal in the sense that it ends up enabling 
+--   the most features in total.
+--
+--   The maximal feature combination is always unique, since combining two valid combinations
+--   always produces another valid one (as 'Dependency' doesn't have negations).
+--
+--   The result of 'superimposeUpp' produces modules with the prefix @LH.Feature.Upp.*@.
+superimposeUpp :: FilePath -> IO ()
+superimposeUpp dir = do
+    com <- generateCombos
+    let total   = Set.size . select registry . Set.fromList
+        maximal = case sortOn (negate . total) com of
+            (most:_) -> most
+            [] -> []
+    putStrLn $ hintLabel $ "LayeredHaskell-make identified the maximal combination: " 
+                        ++ if null maximal then "[]" else unwords maximal
+    when (null maximal) (putStrLn $ warnLabel "The maximal combination is empty.")
+    superimposeWith upp maximal dir
+    where 
+        -- Replaces all instances of `LH.Feature.' with `LH.Feature.Upp.'
+        -- while also keeping existing instances of `LH.Feature.Upp.' the same.
+        upp = Text.unpack 
+            . replaceWith "LH.Feature." "LH.Feature.Upp." 
+            . replaceWith "LH.Feature.Upp." "LH.Feature." 
+            . Text.pack
+        -- Replaces all instances of a with b.
+        replaceWith a b = Text.replace (Text.pack a) (Text.pack b)
+
+-- | A helper for 'superimpose' and 'superimposeUpp'.
+superimposeWith :: (String -> String) -- ^ A renaming function for module names.
+                -> [FeatureName] 
+                -> FilePath 
+                -> IO ()
+superimposeWith rename names dir = do
     putStrLn $ infoLabel "LayeredHaskell-make is starting up..."
     (haskell, happy) <- merge registry (Set.fromList names) >>= either die return
     forM_ (Map.toList haskell) $ \(name, modl) ->
         writeIfChanged
-            (dir </> toPath name <.> "hs")
-            (H.prettyPrint modl)
+            (dir </> toPath (rename name) <.> "hs")
+            (rename (H.prettyPrint modl))
     forM_ (Map.toList happy) $ \(name, gram) ->
         writeIfChanged
-            (dir </> toPath name <.> "y")
-            (pprHappy gram)
+            (dir </> toPath (rename name) <.> "y")
+            (rename (pprHappy gram))
     putStrLn $ infoLabel "Done!"
     where
-        toPath = map (\c -> if c == '.' then pathSeparator else c)
+        toPath = map (\ch -> if ch == '.' then pathSeparator else ch)
 
 -- | Writes to a file only if its content differs.
 --   This way, we don't need to recompile everything on every build.
