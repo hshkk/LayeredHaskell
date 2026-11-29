@@ -11,7 +11,7 @@ import System.Process      (readProcessWithExitCode)
 
 import Test.Hspec
 
-import LHMake.Data.Feature (FeatureName, superimpose, combos)
+import LHMake.Data.Feature (FeatureName, superimpose, superimposeUpp, combos)
 import LHMake.Data.Error   (LHsMakeError)
 
 spec :: Spec
@@ -50,6 +50,7 @@ build = void (run "cabal" ["build", "lib:LayeredHaskell"])
 withBuild :: [FeatureName] -> (FilePath -> IO ()) -> IO ()
 withBuild args tests = withSystemTempDirectory "LayeredHaskell-test" $ \dir -> do
     superimpose args dir
+    superimposeUpp dir
     compile "src" dir ".x" $ \inp out ->
         run "alex" [inp, "-g", "-o", out]
     compile dir dir ".y" $ \inp out ->
