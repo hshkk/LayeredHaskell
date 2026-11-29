@@ -82,8 +82,9 @@ library
         LH.Feature.Upp.AbsSyn
         LH.Feature.Upp.Parser
         LH.Text.Lexer
-        LH.Text.Token
         LH.Text.Parser.Monad
+        LH.Text.Pretty
+        LH.Text.Token
 
     -- Modules included in this library but not exported.
     -- other-modules:

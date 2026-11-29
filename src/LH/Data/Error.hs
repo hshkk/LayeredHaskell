@@ -18,10 +18,10 @@ module LH.Data.Error (
     LHsError (..),
     -- ** Reporting multiple errors
     LHsMaxError (..),
-    -- ** Formatting labels and messages
-    quotes, errorCode, possibleFix, reason,
-    -- ** Formatting errors
-    (<+>), underline, underlines, (+>)
+    -- ** Formatting
+    errorCode, possibleFix, reason,
+    -- ** Underlining
+    underline, underlines, (+>)
     ) where
 
 import Data.Text  (Text)
@@ -90,10 +90,6 @@ instance LHsError a => LHsError (LHsMaxError a) where
                 else Nothing 
             }
 
--- | Adds quotes around a 'Text' value.
-quotes :: Text -> Text
-quotes s = "`" <> s <> "'"
-
 -- | Formats an error code with a prefix.
 errorCode :: Text -- ^ A prefix, typically one or two characters.
           -> Text -- ^ A uniquely assigned error code, typically two integers.
@@ -107,12 +103,6 @@ possibleFix s = "\ESC[34mpossible fix: " <> s <> "\ESC[0m"
 -- | Formats a reason for an error.
 reason :: Text -> Text
 reason s = "reason: " <> s
-
-infixr 6 <+>
-
--- | Concatenates two 'Text' values together with a space in between.
-(<+>) :: Text -> Text -> Text
-a <+> b = a <> " " <> b
 
 -- | Underlines a __single-line__ span alongside a label.
 underline :: FilePath    -- ^ The filepath of the source text.

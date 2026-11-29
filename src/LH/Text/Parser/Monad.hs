@@ -50,6 +50,8 @@ import qualified Data.Text.Encoding as Text
 import LH.Data.Error
 import LH.Data.SrcLoc 
     (LHsPos (..), LHsSpan (..))
+import LH.Text.Pretty
+    ((<+>), quotes)
 import LH.Text.Token  
     (LHsToken (..), pprToken, isVirtual, isKeyword, isOperator)
 
@@ -249,10 +251,11 @@ data LHsTextError
         --   The first argument indicates where an unexpected token starts and ends in the source.
         --   The (optional) third argument is a previous place in the source alongside a label.
     | LayerError      LHsTextError
-        -- ^ A parse error emitted outside of Happy.
+        -- ^ A parse error emitted /outside/ of Happy.
         --
         --   'LayerError's are emitted if a program is rejected by a generated parser but accepted by the uppermost parser.
         --   Since the Happy parsers only emit 'ParseError's, 'ParseError's are converted to 'LayerError's when only the uppermost parser succeeds.
+        --   __Therefore, the argument to 'LayerError' will always be a 'ParseError'.__
     deriving (Eq, Show)
 
 -- | The error code prefix for text-related errors.
