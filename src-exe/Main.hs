@@ -6,10 +6,13 @@ import System.Exit        (die)
 
 import qualified Data.Text.IO as Text
 
-import LH.Data.Error      (renderError)
-import LH.Feature.Parser  (parseProgram)
+import LH.Data.Error        (renderError)
+import LH.Feature.Parser    (parseProgram)
+import LH.Text.Parser.Monad (LHsTextError(LayerError))
 
-import qualified Paths_LayeredHaskell as LH (version)
+import qualified LH.Feature.Upp.Parser as Upp (parseProgram)
+
+import qualified Paths_LayeredHaskell  as LH  (version)
 
 -- | Currently takes a single filepath, parses it, and prints out the AST.
 main :: IO ()
@@ -19,9 +22,16 @@ main = do
         [file] -> do
             src <- Text.readFile file
             case parseProgram src of
-                Left err -> do
-                    Text.putStrLn (renderError file src err)
-                    die ""
+                Left err ->
+                    case Upp.parseProgram src of
+                        -- If the uppermost parser fails, then display just that error.
+                        Left _ -> do
+                            Text.putStrLn (renderError file src err)
+                            die "" 
+                        -- If the uppermost parser succeeds, then display a layer error.
+                        Right _  -> do
+                            Text.putStrLn (renderError file src (LayerError err))
+                            die ""
                 Right ast -> print ast
         _ -> die "1 filepath expected"
 

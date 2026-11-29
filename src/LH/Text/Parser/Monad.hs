@@ -248,6 +248,11 @@ data LHsTextError
         --
         --   The first argument indicates where an unexpected token starts and ends in the source.
         --   The (optional) third argument is a previous place in the source alongside a label.
+    | LayerError      LHsTextError
+        -- ^ A parse error emitted outside of Happy.
+        --
+        --   'LayerError's are emitted if a program is rejected by a generated parser but accepted by the uppermost parser.
+        --   Since the Happy parsers only emit 'ParseError's, 'ParseError's are converted to 'LayerError's when only the uppermost parser succeeds.
     deriving (Eq, Show)
 
 -- | The error code prefix for text-related errors.
@@ -261,18 +266,21 @@ errorCodePrefix = "T"
 --       01: Unclosed comment
 --   Parse errors   (10-19)
 --       10: Generic syntax error
---       11: Unavailable keyword
---       12: Unavailable binary operator
---       13: Syntax error at a virtual token
---       14: Disabled patterns or type variables
+--       11: Syntax error at a virtual token
+--   Layer errors    (90-99)
+--       90: Generic layer error
+--       91: Unavailable keyword
+--       92: Unavailable binary operator
 errorCodeWith :: LHsTextError -> Text
 errorCodeWith (LexicalError _ _)  = errorCode errorCodePrefix "00"
 errorCodeWith (UnclosedComment _) = errorCode errorCodePrefix "01"
 errorCodeWith (ParseError _ bad _)
-    | isKeyword  bad = errorCode errorCodePrefix "11"
-    | isOperator bad = errorCode errorCodePrefix "12"
-    | isVirtual  bad = errorCode errorCodePrefix "13"
+    | isVirtual  bad = errorCode errorCodePrefix "11"
     | otherwise      = errorCode errorCodePrefix "10"
+errorCodeWith (LayerError (ParseError _ bad _))
+    | isKeyword  bad = errorCode errorCodePrefix "91"
+    | isOperator bad = errorCode errorCodePrefix "92"
+errorCodeWith (LayerError _) = errorCode errorCodePrefix "90"
 
 instance LHsError LHsTextError where
     buildError file err@(LexicalError pos bad) =
@@ -298,24 +306,38 @@ instance LHsError LHsTextError where
     buildError file err@(ParseError (LHsSpan start end) bad prev) =
         errataSimple
             (Just $ errorCodeWith err <+> "Syntax error")
-            (underlines file main (label bad) prev)
-            (body bad)
+            (underlines file main (parseErrorLabel bad) prev)
+            Nothing
         where
             -- Virtual tokens have an empty span, so we underline at least one character.
             main = LHsSpan start (end { posCol = max (posCol end) (posCol start + 1) })
+    buildError file err@(LayerError (ParseError sp bad _)) =
+        errataSimple
+            (Just $ errorCodeWith err <+> "Layer-specific syntax error")
+            (underline file sp (layerErrorLabel bad))
+            (layerErrorBody bad)
+    -- Note that the error code displayed here will be the error code of `err', not a LayerError code.
+    -- This is acceptable, since LayerError will in fact only ever hold a ParseError.
+    -- TODO: It might even be prudent to throw an error here, 
+    --       but it may be more advantageous to rethink the encoding of LayerError instead.
+    buildError file (LayerError err) = buildError file err
 
--- | Labels for unexpected tokens in parse errors.
-label :: LHsToken -> Text
-label LHsTkVSemi  = "a new definition starts here, but the previous one is incomplete"
-label LHsTkVClose = "something above this is incomplete"
-label bad
+-- | Labels for unexpected tokens in 'ParseError's.
+parseErrorLabel :: LHsToken -> Text
+parseErrorLabel LHsTkVSemi  = "a new definition starts here, but the previous one is incomplete"
+parseErrorLabel LHsTkVClose = "something above this is incomplete"
+parseErrorLabel _           = "this was not expected here"
+
+-- | Labels for unexpected tokens in 'LayerError's.
+layerErrorLabel :: LHsToken -> Text
+layerErrorLabel bad
     | isKeyword  bad = "keyword" <+> quotes (pprToken bad) <+> "is not enabled"
     | isOperator bad = "operator" <+> quotes (pprToken bad) <+> "is not enabled"
     | otherwise      = "this was not expected here"
 
--- | Possible fixes for parse errors.
-body :: LHsToken -> Maybe Text
-body bad
+-- | Possible fixes for 'LayerError's.
+layerErrorBody :: LHsToken -> Maybe Text
+layerErrorBody bad
     | isKeyword  bad = Just $ possibleFix $ 
         "remove all instances of" <+> quotes (pprToken bad) <+> "or switch to a layer enabling it"
     | isOperator bad = Just $ possibleFix $ 
