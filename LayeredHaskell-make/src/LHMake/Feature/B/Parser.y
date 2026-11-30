@@ -24,6 +24,7 @@ module LH.Feature.Parser (
 %monad     { LHsParser }
 %lexer     { lexer } { LHsLexeme _ LHsTkEOF }
 %error     { parseError }
+%error.expected
 
 -- There must be no shift/reduce conflicts. 
 %expect 0
