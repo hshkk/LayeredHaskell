@@ -11,12 +11,12 @@ import System.Process      (readProcessWithExitCode)
 
 import Test.Hspec
 
-import LHMake.Data.Feature (FeatureName, superimpose, superimposeUpp, combos)
+import LHMake.Data.Feature (Layer, superimpose, superimposeUpp, layers)
 import LHMake.Data.Error   (LHsMakeError)
 
 spec :: Spec
 spec = case cases of
-    Left  err   -> it "generates feature combinations" (expectationFailure err)
+    Left  err   -> it "generates layers" (expectationFailure err)
     Right tests ->
         -- Build the LayeredHaskell library.
         beforeAll_ build $
@@ -45,9 +45,9 @@ spec = case cases of
 build :: IO ()
 build = void (run "cabal" ["build", "lib:LayeredHaskell"])
 
--- Generates the source files for a feature combination.
+-- Generates the source files for a layer.
 -- The tests then operate on a temporary directory named @LayeredHaskell-<hex string>@.
-withBuild :: [FeatureName] -> (FilePath -> IO ()) -> IO ()
+withBuild :: Layer -> (FilePath -> IO ()) -> IO ()
 withBuild args tests = withSystemTempDirectory "LayeredHaskell-test" $ \dir -> do
     superimpose args dir
     superimposeUpp dir
@@ -84,7 +84,7 @@ withBuild args tests = withSystemTempDirectory "LayeredHaskell-test" $ \dir -> d
 
 -- Runs a program and returns what the program prints.
 -- The test fails if the program exited with an error.
-run :: FilePath -> [FeatureName] -> IO String
+run :: FilePath -> Layer -> IO String
 run exe args = do
     (code, out, err) <- readProcessWithExitCode exe args ""
     unless (code == ExitSuccess) $
@@ -101,14 +101,14 @@ type Source = (String, String, String)
 -- A testcase.
 data Case = Case
   { cName   :: String           -- ^ The name of the testcase.
-  , cFeats  :: [FeatureName]    -- ^ The feature combination corresponding to the testcase.
+  , cFeats  :: Layer            -- ^ The layer corresponding to the testcase.
   , cInputs :: [Source]         -- ^ A set of testcase inputs.
   }
 
 -- Testcase inputs.
 -- A testcase input is added when all of its features are enabled,
 -- whether it be manually or automatically.
-inputs :: [([FeatureName], [Source])]
+inputs :: [(Layer, [Source])]
 inputs =
     [ (["E"], e)
     , (["B"], b)
@@ -123,14 +123,14 @@ inputs =
     , (["P", "L"], pl)
     ]
 
--- Produces the testcase inputs for a set of enabled features.
-inputsFor :: [FeatureName] -> [Source]
+-- Produces the testcase inputs for a given layer.
+inputsFor :: Layer -> [Source]
 inputsFor enabled = 
     concat [tests | (req, tests) <- inputs, all (`elem` enabled) req]
 
 -- A set of testcases.
 cases :: LHsMakeError [Case]
-cases = fmap (map toCase) combos
+cases = fmap (map toCase) layers
     where
         toCase entry = 
             let names = map fst (filter snd entry) 

@@ -30,8 +30,9 @@ import qualified Data.Sequence as Seq
 import LH.Data.SrcLoc
 import LH.Feature.AbsSyn
 import LH.Text.Lexer
+import LH.Text.Parser.Error (LHsTextError(ParseError))
 import LH.Text.Parser.Monad
-import LH.Text.Pretty ((<+>), quotes)
+import LH.Text.Pretty       ((<+>), quotes)
 import LH.Text.Token
 }
 

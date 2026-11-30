@@ -8,7 +8,7 @@ import qualified Data.Text.IO as Text
 
 import LH.Data.Error        (renderError)
 import LH.Feature.Parser    (parseProgram)
-import LH.Text.Parser.Monad (LHsTextError(LayerError))
+import LH.Text.Parser.Error (LHsTextError(LayerError))
 
 import qualified LH.Feature.Upp.Parser as Upp (parseProgram)
 

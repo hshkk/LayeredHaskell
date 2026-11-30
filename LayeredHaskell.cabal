@@ -82,6 +82,7 @@ library
         LH.Feature.Upp.AbsSyn
         LH.Feature.Upp.Parser
         LH.Text.Lexer
+        LH.Text.Parser.Error
         LH.Text.Parser.Monad
         LH.Text.Pretty
         LH.Text.Token

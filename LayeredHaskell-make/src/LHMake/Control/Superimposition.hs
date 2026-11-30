@@ -10,32 +10,41 @@ Maintainer  : kimhang@oregonstate.edu
 Stability   : experimental
 
 This module provides a superimposition operator @'(-->)'@ on Haskell and Happy abstract syntax trees.
-The following example illustrates its use on two Haskell files.
 
-> -- A.hs
-> module LH.Feature.A.Basic where
+Superimposition retains definition components that occur in only one AST. 
+When components in both ASTs are associated with the same 'Identifier', 
+the component from the AST being superimposed takes precedence.
+
+The following (somewhat contrived) example illustrates its use on two Haskell files.
+
+> -- F1/Basic.hs
+> module LH.Feature.Basic where
 >
 > data Expr = Lit Int
+>           | Neg Expr
 > 
 > eval :: Expr -> Int
 > eval (Lit n) = n
+> eval (Neg e) = negate (eval e)
 > 
-> -- B.hs
-> module LH.Feature.B.Basic where
+> -- F2/Basic.hs
+> module LH.Feature.Basic where
 >
 > data Expr = Add Expr Expr
 > 
 > eval :: Expr -> Int
+> eval (Neg e)     = eval (Add (Lit 0) e)
 > eval (Add e1 e2) = eval e1 + eval e2
 > 
-> -- B.hs --> A.hs
-> module LH.Feature.BA.Basic where
+> -- F2/Basic.hs --> F1/Basic.hs
+> module LH.Feature.Basic where
 >
 > data Expr = Lit Int | Add Expr Expr
 > 
 > eval :: Expr -> Int
-> eval (Lit n) = n
-> eval (Add e1 e2) = eval e1 + eval e2
+> eval (Lit n) = n                        -- from F1
+> eval (Neg e) = eval (Add (Lit 0) e)     -- from F2, taking precedence over F1
+> eval (Add e1 e2) = eval e1 + eval e2    -- from F2
 -}
 {-# LANGUAGE FlexibleContexts, FlexibleInstances #-}
 {-# LANGUAGE TypeFamilies #-}
@@ -118,30 +127,33 @@ instance (Identifiable a, Eq (Identifier a), Superimposable a) => Superimposable
 parseMode :: H.ParseMode
 parseMode = H.defaultParseMode { H.fixities = Nothing }
 
--- All Haskell syntax trees here carry the annotation (), since the source
--- positions the parser records would otherwise make equal values compare as different.
+-- | A wrapper for enabling equality checks between 'H.Annotated' AST nodes (via 'H.(=~=)').
+newtype Ann a ann = Ann (a ann)
 
-instance Superimposable (H.CName ())
-instance Superimposable (H.QualConDecl ())
-instance Superimposable (H.InstRule ())
-instance Superimposable (H.Match ())
+instance (H.Annotated a, Eq (a ())) => Eq (Ann a ann) where
+    Ann x == Ann y = x H.=~= y
 
-instance Identifiable (H.CName ()) where
-    type Identifier (H.CName ()) = H.Name ()
-    identify (H.VarName _ name) = Right name
-    identify (H.ConName _ name) = Right name
+instance Superimposable (H.CName ann)
+instance Superimposable (H.QualConDecl ann)
+instance Superimposable (H.InstRule ann)
+instance Superimposable (H.Match ann)
+
+instance Identifiable (H.CName ann) where
+    type Identifier (H.CName ann) = Ann H.Name ann
+    identify (H.VarName _ name) = Right (Ann name)
+    identify (H.ConName _ name) = Right (Ann name)
 
 -- | A constructor is identified by its name.
-instance Identifiable (H.QualConDecl ()) where
-    type Identifier (H.QualConDecl ()) = H.Name ()
+instance Identifiable (H.QualConDecl ann) where
+    type Identifier (H.QualConDecl ann) = Ann H.Name ann
     identify (H.QualConDecl _ _ _ con) = case con of
-        H.ConDecl _ name _        -> Right name
-        H.InfixConDecl _ _ name _ -> Right name
-        H.RecDecl _ name _        -> Right name
+        H.ConDecl _ name _        -> Right (Ann name)
+        H.InfixConDecl _ _ name _ -> Right (Ann name)
+        H.RecDecl _ name _        -> Right (Ann name)
 
-instance Identifiable (H.InstRule ()) where
-    type Identifier (H.InstRule ()) = H.InstRule ()
-    identify = Right
+instance Identifiable (H.InstRule ann) where
+    type Identifier (H.InstRule ann) = Ann H.InstRule ann
+    identify = Right . Ann
 
 -- | Splits a function clause into its name and patterns.
 --   An infix definition such as @x ++ y = e@ is treated like @(++) x y = e@.
@@ -150,35 +162,35 @@ clause (H.Match _ name pats _ _)          = (name, pats)
 clause (H.InfixMatch _ pat name pats _ _) = (name, pat : pats)
 
 -- | A function is identified by its patterns.
-instance Identifiable (H.Match ()) where
-    type Identifier (H.Match ()) = [H.Pat ()]
-    identify = Right . snd . clause
+instance Identifiable (H.Match ann) where
+    type Identifier (H.Match ann) = [Ann H.Pat ann]
+    identify = Right . map Ann . snd . clause
 
 -- Pragmas --------------------------------------------------------------------
 
 -- | Identifiers for module pragmas.
-data PragmaId
-    = Extension (H.Name ())             -- ^ A @LANGUAGE@ pragma.
-    | Options   (Maybe H.Tool) [String] -- ^ An @OPTIONS@ pragma, such as @OPTIONS_GHC@.
-    | Annotated (H.ModulePragma ())     -- ^ An @ANN@ pragma, identified by its contents.
+data PragmaId ann
+    = Extension (Ann H.Name ann)         -- ^ A @LANGUAGE@ pragma.
+    | Options   (Maybe H.Tool) [String]        -- ^ An @OPTIONS@ pragma, such as @OPTIONS_GHC@.
+    | Annotated (Ann H.ModulePragma ann) -- ^ An @ANN@ pragma, identified by its contents.
     deriving Eq
 
 -- | Splits a @LANGUAGE@ pragma holding several extensions into one pragma per extension.
 --
 --   For instance, @{-# LANGUAGE A, B #-}@ is flattened into @{-# LANGUAGE A #-}@ and @{-# LANGUAGE B #-}@.
 --   All other pragmas are left as is.
-flattenPragmas :: H.ModulePragma () -> [H.ModulePragma ()]
-flattenPragmas (H.LanguagePragma _ names) = [H.LanguagePragma () [name] | name <- names]
+flattenPragmas :: H.ModulePragma ann -> [H.ModulePragma ann]
+flattenPragmas (H.LanguagePragma l names) = [H.LanguagePragma l [name] | name <- names]
 flattenPragmas pragma                     = [pragma]
 
-instance Superimposable (H.ModulePragma ())
+instance Superimposable (H.ModulePragma ann)
 
-instance Identifiable (H.ModulePragma ()) where
-    type Identifier (H.ModulePragma ()) = PragmaId
-    identify (H.LanguagePragma _ [name])  = Right (Extension name)
+instance Identifiable (H.ModulePragma ann) where
+    type Identifier (H.ModulePragma ann) = PragmaId ann
+    identify (H.LanguagePragma _ [name])  = Right (Extension (Ann name))
     identify (H.LanguagePragma _ _)       = Left "Cannot merge a LANGUAGE pragma that holds several extensions"
     identify (H.OptionsPragma _ tool opt) = Right (Options tool (words opt))
-    identify pragma@(H.AnnModulePragma _ _) = Right (Annotated pragma)
+    identify pragma@(H.AnnModulePragma _ _) = Right (Annotated (Ann pragma))
 
 -- Modules --------------------------------------------------------------------
 
@@ -188,13 +200,13 @@ instance Identifiable (H.ModulePragma ()) where
 --   For instance, the Haskell type signature @f g :: A@ is flattened into @f :: A@ and @g :: A@.
 --
 --   Note that pragmas attached to declarations (such as @WARNING@) are dropped by 'flattenDecls'.
-flattenDecls :: H.Decl () -> [H.Decl ()]
-flattenDecls (H.TypeSig _ names ty)         = [H.TypeSig () [name] ty | name <- names]
-flattenDecls (H.InfixDecl _ assoc prec ops) = [H.InfixDecl () assoc prec [op] | op <- ops]
-flattenDecls (H.PatBind _ (H.PVar _ name) rhs wheres)
-    = [H.FunBind () [H.Match () name [] rhs wheres]]
-flattenDecls (H.InstDecl _ overlap rule decls)
-    = [H.InstDecl () overlap rule (fmap (concatMap flattenInstDecl) decls)]
+flattenDecls :: H.Decl ann -> [H.Decl ann]
+flattenDecls (H.TypeSig l names ty)         = [H.TypeSig l [name] ty | name <- names]
+flattenDecls (H.InfixDecl l assoc prec ops) = [H.InfixDecl l assoc prec [op] | op <- ops]
+flattenDecls (H.PatBind l (H.PVar _ name) rhs wheres)
+    = [H.FunBind l [H.Match l name [] rhs wheres]]
+flattenDecls (H.InstDecl l overlap rule decls)
+    = [H.InstDecl l overlap rule (fmap (concatMap flattenInstDecl) decls)]
 flattenDecls H.InlineSig {}        = []
 flattenDecls H.InlineConlikeSig {} = []
 flattenDecls H.SpecSig {}          = []
@@ -208,15 +220,15 @@ flattenDecls H.MinimalPragma {}    = []
 flattenDecls decl = [decl]
 
 -- | Flattens the declarations inside of an instance declaration.
-flattenInstDecl :: H.InstDecl () -> [H.InstDecl ()]
-flattenInstDecl (H.InsDecl _ decl) = map (H.InsDecl ()) (flattenDecls decl)
+flattenInstDecl :: H.InstDecl ann -> [H.InstDecl ann]
+flattenInstDecl (H.InsDecl l decl) = map (H.InsDecl l) (flattenDecls decl)
 flattenInstDecl decl               = [decl]
 
 -- | To superimpose two Haskell modules, they must have the same name.
 --   Then, their pragmas, exports, and imports are merged.
 --   Pragmas and declarations are flattened before they are merged. See 'flattenPragmas' and 'flattenDecls'. 
-instance Superimposable (H.Module ()) where
-    H.Module _ head1 pragmas1 imps1 decls1 --> H.Module _ head2 pragmas2 imps2 decls2 = do
+instance Superimposable (H.Module ann) where
+    H.Module l head1 pragmas1 imps1 decls1 --> H.Module _ head2 pragmas2 imps2 decls2 = do
         hd      <- case (head1, head2) of
             (Just h1, Just h2) -> fmap Just (h1 --> h2)
             (Nothing, Nothing) -> Right Nothing
@@ -224,89 +236,89 @@ instance Superimposable (H.Module ()) where
         pragmas <- concatMap flattenPragmas pragmas1 --> concatMap flattenPragmas pragmas2
         imps    <- imps1 --> imps2
         decls   <- concatMap flattenDecls decls1 --> concatMap flattenDecls decls2
-        return (H.Module () hd pragmas imps decls)
+        return (H.Module l hd pragmas imps decls)
     _ --> _ = Left "Cannot merge modules that are not plain Haskell modules"
 
 -- | A module header holds the module name and its exports.
 --   The names must be the same, and then the exports are merged.
-instance Superimposable (H.ModuleHead ()) where
-    H.ModuleHead _ mod1 warn1 exps1 --> H.ModuleHead _ mod2 _ exps2
-        | mod1 == mod2 = do
+instance Superimposable (H.ModuleHead ann) where
+    H.ModuleHead l mod1 warn1 exps1 --> H.ModuleHead _ mod2 _ exps2
+        | mod1 H.=~= mod2 = do
             exps <- sequenceA (liftA2 (-->) exps1 exps2)
-            return (H.ModuleHead () mod1 warn1 exps)
-        | otherwise = Left ("Cannot merge differing modules: " ++ H.prettyPrint mod1 ++ " and " ++ H.prettyPrint mod2)
+            return (H.ModuleHead l mod1 warn1 exps)
+        | otherwise = Left ("Cannot merge differing modules: " ++ H.prettyPrint (void mod1) ++ " and " ++ H.prettyPrint (void mod2))
 
 -- Exports --------------------------------------------------------------------
 
-instance Superimposable (H.ExportSpecList ()) where
-    H.ExportSpecList _ xs --> H.ExportSpecList _ ys = fmap (H.ExportSpecList ()) (xs --> ys)
+instance Superimposable (H.ExportSpecList ann) where
+    H.ExportSpecList l xs --> H.ExportSpecList _ ys = fmap (H.ExportSpecList l) (xs --> ys)
 
-instance Superimposable (H.ExportSpec ()) where
+instance Superimposable (H.ExportSpec ann) where
     x@(H.EThingWith _ (H.EWildcard {}) _ _) --> _ 
         = Right x
     _ --> y@(H.EThingWith _ (H.EWildcard {}) _ _) 
         = Right y
-    H.EThingWith _ wild name xs --> H.EThingWith _ _ _ ys 
-        = fmap (H.EThingWith () wild name) (xs --> ys)
+    H.EThingWith l wild name xs --> H.EThingWith _ _ _ ys 
+        = fmap (H.EThingWith l wild name) (xs --> ys)
     H.EAbs _ _ _ --> y@(H.EThingWith _ _ _ _)     
         = Right y
     x --> _                                       
         = Right x
 
-instance Identifiable (H.ExportSpec ()) where
+instance Identifiable (H.ExportSpec ann) where
     -- An export spec is identified by an entity or a whole module.
-    type Identifier (H.ExportSpec ()) = Either (H.QName ()) (H.ModuleName ())
-    identify (H.EVar _ name)            = Right (Left  name)
-    identify (H.EAbs _ _ name)          = Right (Left  name)
-    identify (H.EThingWith _ _ name _)  = Right (Left  name)
-    identify (H.EModuleContents _ modl) = Right (Right modl)
+    type Identifier (H.ExportSpec ann) = Either (Ann H.QName ann) (Ann H.ModuleName ann)
+    identify (H.EVar _ name)            = Right (Left  (Ann name))
+    identify (H.EAbs _ _ name)          = Right (Left  (Ann name))
+    identify (H.EThingWith _ _ name _)  = Right (Left  (Ann name))
+    identify (H.EModuleContents _ modl) = Right (Right (Ann modl))
 
 -- Imports --------------------------------------------------------------------
 
-instance Superimposable (H.ImportDecl ()) where
+instance Superimposable (H.ImportDecl ann) where
     x --> y = do
         specs <- sequenceA (liftA2 (-->) (H.importSpecs x) (H.importSpecs y))
         return (x { H.importSpecs = specs })
 
-instance Identifiable (H.ImportDecl ()) where
-    type Identifier (H.ImportDecl ()) = (H.ModuleName (), Bool, Maybe (H.ModuleName ()))
-    identify imp = Right (H.importModule imp, H.importQualified imp, H.importAs imp)
+instance Identifiable (H.ImportDecl ann) where
+    type Identifier (H.ImportDecl ann) = (Ann H.ModuleName ann, Bool, Maybe (Ann H.ModuleName ann))
+    identify imp = Right (Ann (H.importModule imp), H.importQualified imp, fmap Ann (H.importAs imp))
 
 -- Note that @ImportSpecList _ False xs@ imports only @xs@, 
 -- and @ImportSpecList _ True xs@ imports everything except @xs@.
-instance Superimposable (H.ImportSpecList ()) where
-    H.ImportSpecList _ False xs --> H.ImportSpecList _ False ys = fmap (H.ImportSpecList () False) (xs --> ys)
-    H.ImportSpecList _ True  xs --> H.ImportSpecList _ True  ys = do
+instance Superimposable (H.ImportSpecList ann) where
+    H.ImportSpecList l False xs --> H.ImportSpecList _ False ys = fmap (H.ImportSpecList l False) (xs --> ys)
+    H.ImportSpecList l True  xs --> H.ImportSpecList _ True  ys = do
         xids <- traverse identify xs
         yids <- traverse identify ys
-        return (H.ImportSpecList () True [x | (x, xid) <- zip xs xids, xid `elem` yids])
-    H.ImportSpecList _ False xs --> H.ImportSpecList _ True  ys = do
+        return (H.ImportSpecList l True [x | (x, xid) <- zip xs xids, xid `elem` yids])
+    H.ImportSpecList l False xs --> H.ImportSpecList _ True  ys = do
         xids <- traverse identify xs
         yids <- traverse identify ys
-        return (H.ImportSpecList () True [y | (y, yid) <- zip ys yids, yid `notElem` xids])
-    H.ImportSpecList _ True  xs --> H.ImportSpecList _ False ys = do
+        return (H.ImportSpecList l True [y | (y, yid) <- zip ys yids, yid `notElem` xids])
+    H.ImportSpecList l True  xs --> H.ImportSpecList _ False ys = do
         xids <- traverse identify xs
         yids <- traverse identify ys
-        return (H.ImportSpecList () True [x | (x, xid) <- zip xs xids, xid `notElem` yids])
+        return (H.ImportSpecList l True [x | (x, xid) <- zip xs xids, xid `notElem` yids])
 
-instance Superimposable (H.ImportSpec ()) where
+instance Superimposable (H.ImportSpec ann) where
     x@(H.IThingAll _ _) --> _                      
         = Right x
     _ --> y@(H.IThingAll _ _)                      
         = Right y
-    H.IThingWith _ name xs --> H.IThingWith _ _ ys 
-        = fmap (H.IThingWith () name) (xs --> ys)
+    H.IThingWith l name xs --> H.IThingWith _ _ ys 
+        = fmap (H.IThingWith l name) (xs --> ys)
     H.IAbs _ _ _ --> y@(H.IThingWith _ _ _)        
         = Right y
     x --> _                                       
         = Right x
 
-instance Identifiable (H.ImportSpec ()) where
-    type Identifier (H.ImportSpec ()) = H.Name ()
-    identify (H.IVar _ name)         = Right name
-    identify (H.IAbs _ _ name)       = Right name
-    identify (H.IThingAll _ name)    = Right name
-    identify (H.IThingWith _ name _) = Right name
+instance Identifiable (H.ImportSpec ann) where
+    type Identifier (H.ImportSpec ann) = Ann H.Name ann
+    identify (H.IVar _ name)         = Right (Ann name)
+    identify (H.IAbs _ _ name)       = Right (Ann name)
+    identify (H.IThingAll _ name)    = Right (Ann name)
+    identify (H.IThingWith _ name _) = Right (Ann name)
 
 -- Declarations ---------------------------------------------------------------
 
@@ -314,13 +326,12 @@ instance Identifiable (H.ImportSpec ()) where
 --
 --   Only these declarations can be merged. Everything else (classes, default
 --   declarations, foreign declarations, pattern bindings) is rejected by 'identify'.
-data DeclId
-    = Value    (H.Name ())  -- ^ Functions and variables.
-    | Sig      (H.Name ())  -- ^ Type signatures.
-    | Type     (H.Name ())  -- ^ Type synonyms, datatype declarations, and @newtype@s.
-    | Fixity   (H.Name ())  -- ^ Fixity declarations.
-    | Instance (H.InstHead ())
-                            -- ^ Typeclass instance declarations.
+data DeclId ann
+    = Value    (Ann H.Name ann)      -- ^ Functions and variables.
+    | Sig      (Ann H.Name ann)      -- ^ Type signatures.
+    | Type     (Ann H.Name ann)      -- ^ Type synonyms, datatype declarations, and @newtype@s.
+    | Fixity   (Ann H.Name ann)      -- ^ Fixity declarations.
+    | Instance (Ann H.InstHead ann)  -- ^ Typeclass instance declarations.
     deriving Eq
 
 -- | Finds the name that a declaration head (such as @T a b@) declares.
@@ -339,7 +350,7 @@ instHead (H.IParen _ rule)  = instHead rule
 --   These are as follows.
 --
 --       * Type synonyms
---       * Datatype declarations
+--       * Datatype declarations (including GADTs)
 --       * Newtype declarations
 --       * Function bindings
 --       * Type signatures
@@ -347,53 +358,54 @@ instHead (H.IParen _ rule)  = instHead rule
 --       * Typeclass instance declarations.
 --
 --   See 'DeclId'.
-instance Identifiable (H.Decl ()) where
-    type Identifier (H.Decl ()) = DeclId
-    identify (H.TypeDecl _ hd _)                  = Right (Type (headName hd))
-    identify (H.DataDecl _ _ _ hd _ _)            = Right (Type (headName hd))
-    identify (H.FunBind _ (m : _))                = Right (Value (fst (clause m)))
-    identify (H.TypeSig _ [name] _)               = Right (Sig name)
-    identify (H.InfixDecl _ _ _ [H.VarOp _ name]) = Right (Fixity name)
-    identify (H.InfixDecl _ _ _ [H.ConOp _ name]) = Right (Fixity name)
-    identify (H.InstDecl _ _ rule _)              = Right (Instance (instHead rule))
+instance Identifiable (H.Decl ann) where
+    type Identifier (H.Decl ann) = DeclId ann
+    identify (H.TypeDecl _ hd _)                  = Right (Type (Ann (headName hd)))
+    identify (H.DataDecl _ _ _ hd _ _)            = Right (Type (Ann (headName hd)))
+    identify (H.GDataDecl _ _ _ hd _ _ _)         = Right (Type (Ann (headName hd)))
+    identify (H.FunBind _ (m : _))                = Right (Value (Ann (fst (clause m))))
+    identify (H.TypeSig _ [name] _)               = Right (Sig (Ann name))
+    identify (H.InfixDecl _ _ _ [H.VarOp _ name]) = Right (Fixity (Ann name))
+    identify (H.InfixDecl _ _ _ [H.ConOp _ name]) = Right (Fixity (Ann name))
+    identify (H.InstDecl _ _ rule _)              = Right (Instance (Ann (instHead rule)))
     identify decl = Left ("Cannot merge this declaration: "
-                          ++ takeWhile (/= '\n') (dropWhile isSpace (H.prettyPrint decl)))
+                          ++ takeWhile (/= '\n') (dropWhile isSpace (H.prettyPrint (void decl))))
 
 -- | Datatype declarations, functions, and typeclass instance declarations are merged.
 --   Type synonyms, @newtype@s, type signatures, and fixity declarations are overridden from the left.
-instance Superimposable (H.Decl ()) where
-    H.DataDecl _ dn@(H.DataType _) ctx hd cons1 derivs1 --> H.DataDecl _ (H.DataType _) _ _ cons2 derivs2 = do
+instance Superimposable (H.Decl ann) where
+    H.DataDecl l dn@(H.DataType _) ctx hd cons1 derivs1 --> H.DataDecl _ (H.DataType _) _ _ cons2 derivs2 = do
         cons   <- cons1 --> cons2
         derivs <- derivs1 --> derivs2
-        return (H.DataDecl () dn ctx hd cons derivs)
-    H.FunBind _ ms1 --> H.FunBind _ ms2
+        return (H.DataDecl l dn ctx hd cons derivs)
+    H.FunBind l ms1 --> H.FunBind _ ms2
         | length (nub [length (snd (clause m)) | m <- ms1 ++ ms2]) == 1
-        = fmap (H.FunBind ()) (ms1 --> ms2)
-    H.InstDecl _ overlap rule decls1 --> H.InstDecl _ _ _ decls2 = do
+        = fmap (H.FunBind l) (ms1 --> ms2)
+    H.InstDecl l overlap rule decls1 --> H.InstDecl _ _ _ decls2 = do
         decls <- fromMaybe [] decls1 --> fromMaybe [] decls2
-        return (H.InstDecl () overlap rule (if null decls then Nothing else Just decls))
+        return (H.InstDecl l overlap rule (if null decls then Nothing else Just decls))
     x --> _ = Right x
 
-instance Superimposable (H.InstDecl ()) where
-    H.InsDecl _ x --> H.InsDecl _ y = fmap (H.InsDecl ()) (x --> y)
+instance Superimposable (H.InstDecl ann) where
+    H.InsDecl l x --> H.InsDecl _ y = fmap (H.InsDecl l) (x --> y)
     x --> _ = Right x
 
-instance Identifiable (H.InstDecl ()) where
-    type Identifier (H.InstDecl ()) = DeclId
+instance Identifiable (H.InstDecl ann) where
+    type Identifier (H.InstDecl ann) = DeclId ann
     identify (H.InsDecl _ decl) = identify decl
     identify decl = 
         Left ("Cannot merge this instance declaration: " ++ 
-              takeWhile (/= '\n') (dropWhile isSpace (H.prettyPrint decl)))
+              takeWhile (/= '\n') (dropWhile isSpace (H.prettyPrint (void decl))))
 
 -- | A @deriving@ clause is identified by its strategy (e.g., 'H.DerivStock').
 --   Clauses with the same strategy are merged, and the classes they derive are merged by their names.
-instance Superimposable (H.Deriving ()) where
-    H.Deriving _ strat rules1 --> H.Deriving _ _ rules2 
-        = fmap (H.Deriving () strat) (rules1 --> rules2)
+instance Superimposable (H.Deriving ann) where
+    H.Deriving l strat rules1 --> H.Deriving _ _ rules2 
+        = fmap (H.Deriving l strat) (rules1 --> rules2)
 
-instance Identifiable (H.Deriving ()) where
-    type Identifier (H.Deriving ()) = Maybe (H.DerivStrategy ())
-    identify (H.Deriving _ strat _) = Right strat
+instance Identifiable (H.Deriving ann) where
+    type Identifier (H.Deriving ann) = Maybe (Ann H.DerivStrategy ann)
+    identify (H.Deriving _ strat _) = Right (fmap Ann strat)
 
 -------------------------------------------------------------------------------
 -- Happy
@@ -417,7 +429,7 @@ instance Identifiable (Y.Rule String) where
     type Identifier (Y.Rule String) = String
     identify (Y.Rule name _ _ _) = Right name
 
--- | @%token@ directives are merged and @%name@ directives are overridden from the left.
+-- | @%token@ directives are merged, whereas @%name@ and @%partial@ directives are overridden from the left.
 --   Other differing directives are simply rejected.
 instance Superimposable (Y.Directive String) where
     x@(Y.TokenSpec _)  --> _ = Right x
@@ -429,7 +441,7 @@ instance Superimposable (Y.Directive String) where
 -- | Identifiers for Happy directives.
 data DirectiveId
     = Token     String  -- ^ A @%token@ directive, one per token.
-    | Name      String  -- ^ The @%name@ directive.
+    | Name      String  -- ^ A @%name@ or @%partial@ directive.
     | Attribute String  -- ^ The @%attribute@ directive.
     | Prec      String  -- ^ A @%left@, @%right@, or @%nonassoc@ directive, one per token.
     | Other     String  -- ^ Any other directive.
@@ -438,7 +450,6 @@ data DirectiveId
 instance Identifiable (Y.Directive String) where
     type Identifier (Y.Directive String) = DirectiveId
     identify (Y.TokenSpec [(name, _)]) = Right (Token name)
-    identify (Y.TokenName _ _ True)    = Left "Cannot merge %partial directives"
     identify (Y.TokenName name _ _)    = Right (Name name)
     identify (Y.TokenAttribute name _) = Right (Attribute name)
     identify (Y.TokenLeft [name])      = Right (Prec name)
@@ -538,17 +549,17 @@ instance Superimposable Y.BookendedAbsSyn where
         modl1  <- parse head1 foot1
         modl2  <- parse head2 foot2
         merged <- modl1 --> modl2
-        (shell, decls) <- case merged of
-            H.Module _ hd pragmas imps ds -> Right (H.Module () hd pragmas imps [], ds)
+        (sh, decls) <- case merged of
+            H.Module l hd pragmas imps ds -> Right (H.Module l hd pragmas imps [], ds)
             _                             -> Left "Invalid Happy header or footer: not a plain Haskell module"
         syn <- syn1 --> syn2
         return (Y.BookendedAbsSyn (opts1 <|> opts2)
                             -- The header contains the pragmas, the Haskell module declaration and imports.
-                            (Just (H.prettyPrint shell))
+                            (Just (H.prettyPrint (void sh)))
                             syn
                             -- The footer contains Haskell declarations.
-                            (Just (unlines (map H.prettyPrint decls))))
+                            (Just (unlines (map (H.prettyPrint . void) decls))))
         where
             parse header footer = case H.parseModuleWithMode parseMode (unlines (catMaybes [header, footer])) of
-                H.ParseOk modl      -> Right (void modl)
+                H.ParseOk modl      -> Right modl
                 H.ParseFailed _ msg -> Left ("Invalid Happy header or footer: " ++ msg)
