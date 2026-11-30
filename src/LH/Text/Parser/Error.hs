@@ -14,11 +14,17 @@ This module provides a representation of lexical and syntax errors, including th
 {-# LANGUAGE OverloadedStrings #-}
 module LH.Text.Parser.Error (
     -- * Errors
-    LHsTextError (..)
+    LHsTextError (..), 
+    -- ** Sources of layer-specific errors
+    layerReason, declReason, exprReason, typeReason
     ) where
 
-import Data.Char  (isAscii)
-import Data.Text  (Text)
+import Control.Applicative ((<|>))
+import Data.Char           (isAscii)
+import Data.Foldable       (asum)
+import Data.Maybe          (fromMaybe)
+import Data.Sequence       (Seq(..))
+import Data.Text           (Text)
 
 import Errata
 
@@ -26,11 +32,13 @@ import qualified Data.Text as Text
 
 import LH.Data.Error
 import LH.Data.SrcLoc 
-    (LHsPos (..), LHsSpan (..))
+    (LHsPos (..), LHsSpan (..), L(..))
 import LH.Text.Pretty
     ((<+>), quotes)
 import LH.Text.Token  
     (LHsToken (..), pprToken, isVirtual, isKeyword, isOperator)
+
+import qualified LH.Feature.Upp.AbsSyn as Upp
 
 -------------------------------------------------------------------------------
 -- Text-related errors
@@ -44,12 +52,14 @@ data LHsTextError
         --
         --   The first argument indicates where an unexpected token starts and ends in the source.
         --   The (optional) third argument is a previous place in the source alongside a label.
-    | LayerError      LHsTextError
+    | LayerError      LHsTextError !(Maybe Text) !(Maybe Text)
         -- ^ A parse error emitted /outside/ of Happy.
         --
         --   'LayerError's are emitted if a program is rejected by a generated parser but accepted by the uppermost parser.
         --   Since the Happy parsers only emit 'ParseError's, 'ParseError's are converted to 'LayerError's when only the uppermost parser succeeds.
-        --   __Therefore, the argument to 'LayerError' will always be a 'ParseError'.__
+        --   __Therefore, the first argument to 'LayerError' will always be a 'ParseError'.__
+        --
+        --   The second argument is an (optional) label and the third argument is an (optional) possible fix.
     deriving (Eq, Show)
 
 -- | The error code prefix for text-related errors.
@@ -66,18 +76,15 @@ errorCodePrefix = "T"
 --       11: Syntax error at a virtual token
 --   Layer errors    (90-99)
 --       90: Generic layer error
---       91: Unavailable keyword
---       92: Unavailable binary operator
+--       91: Unavailable language construct (keywords, operators, ...)
 errorCodeWith :: LHsTextError -> Text
 errorCodeWith (LexicalError _ _)  = errorCode errorCodePrefix "00"
 errorCodeWith (UnclosedComment _) = errorCode errorCodePrefix "01"
 errorCodeWith (ParseError _ bad _)
     | isVirtual  bad = errorCode errorCodePrefix "11"
     | otherwise      = errorCode errorCodePrefix "10"
-errorCodeWith (LayerError (ParseError _ bad _))
-    | isKeyword  bad = errorCode errorCodePrefix "91"
-    | isOperator bad = errorCode errorCodePrefix "92"
-errorCodeWith (LayerError _) = errorCode errorCodePrefix "90"
+errorCodeWith (LayerError _ (Just _) _) = errorCode errorCodePrefix "91"
+errorCodeWith (LayerError _ Nothing  _) = errorCode errorCodePrefix "90"
 
 instance LHsError LHsTextError where
     buildError file err@(LexicalError pos bad) =
@@ -108,16 +115,12 @@ instance LHsError LHsTextError where
         where
             -- Virtual tokens have an empty span, so we underline at least one character.
             main = LHsSpan start (end { posCol = max (posCol end) (posCol start + 1) })
-    buildError file err@(LayerError (ParseError sp bad _)) =
+    buildError file err@(LayerError (ParseError sp _ _) label fix) =
         errataSimple
             (Just $ errorCodeWith err <+> "Layer-specific syntax error")
-            (underline file sp (layerErrorLabel bad))
-            (layerErrorBody bad)
-    -- Note that the error code displayed here will be the error code of `err', not a LayerError code.
-    -- This is acceptable, since LayerError will in fact only ever hold a ParseError.
-    -- TODO: It might even be prudent to throw an error here, 
-    --       but it may be more advantageous to rethink the encoding of LayerError instead.
-    buildError file (LayerError err) = buildError file err
+            (underline file sp (fromMaybe "this was not expected here" label))
+            fix
+    buildError file (LayerError err _ _) = buildError file err
 
 -- | Labels for unexpected tokens in 'ParseError's.
 parseErrorLabel :: LHsToken -> Text
@@ -125,18 +128,92 @@ parseErrorLabel LHsTkVSemi  = "a new definition starts here, but the previous on
 parseErrorLabel LHsTkVClose = "something above this is incomplete"
 parseErrorLabel _           = "this was not expected here"
 
--- | Labels for unexpected tokens in 'LayerError's.
-layerErrorLabel :: LHsToken -> Text
-layerErrorLabel bad
-    | isKeyword  bad = "keyword" <+> quotes (pprToken bad) <+> "is not enabled"
-    | isOperator bad = "operator" <+> quotes (pprToken bad) <+> "is not enabled"
-    | otherwise      = "this was not expected here"
+-- | Determines the source of a 'LayerError' (and thus a 'ParseError'), producing a label and a possible fix.
+--
+--   Some tokens alone are sufficient to identify the issue, like keywords or operators.
+--   Others, like variables, aren't enough to figure out what went wrong, so 'layerReason' will search the AST produced by the
+--   uppermost parser to identify the discrepancy.
+layerReason :: LHsTextError -> Seq (L Upp.LHsDecl) -> (Maybe Text, Maybe Text)
+layerReason (ParseError (LHsSpan start _) bad _) decls
+    -- If the token alone is sufficient to identify the issue...
+    | Just why <- explain =
+        ( Just ("the use of" <+> qbad <+> "is not enabled")
+        , Just (possibleFix (rmv <> "\n") <> reason (qbad <+> why)) )
+    | isKeyword  bad = (Just ("keyword"  <+> qbad <+> "is not enabled"), Just (possibleFix rmv))
+    | isOperator bad = (Just ("operator" <+> qbad <+> "is not enabled"), Just (possibleFix rmv))
+    -- Otherwise, we search the rest of the AST to figure out what went wrong.
+    | otherwise      = 
+        let label = asum (fmap (declReason start) decls) in
+        (label, possibleFix "remove that or switch to a layer enabling it" <$ label)
+        -- Note that (<$) is just a shortcut for the following.
+        -- case label of
+        --     Just _  -> Just (possibleFix ...)
+        --     Nothing -> Nothing
+    where
+        qbad = quotes (pprToken bad)
+        rmv  = "remove all instances of" <+> qbad <+> "or switch to a layer enabling it"
+        -- Explains tokens whose purpose might not be obvious to students.
+        explain = case bad of
+            LHsTkLam   -> Just "begins a lambda (i.e., an anonymous function), but it isn't enabled in every layer"
+            LHsTkArrow -> Just "is used in function definitions, but it isn't enabled in every layer"
+            LHsTkPipe  -> Just "separates definitions in a data declaration, but it isn't enabled in every layer"
+            _          -> Nothing
+layerReason _ _ = (Nothing, Nothing)
 
--- | Possible fixes for 'LayerError's.
-layerErrorBody :: LHsToken -> Maybe Text
-layerErrorBody bad
-    | isKeyword  bad = Just $ possibleFix $ 
-        "remove all instances of" <+> quotes (pprToken bad) <+> "or switch to a layer enabling it"
-    | isOperator bad = Just $ possibleFix $ 
-        "remove all instances of" <+> quotes (pprToken bad) <+> "or switch to a layer enabling it"
-    | otherwise      = Nothing
+-- | Searches a declaration for the source of a 'LayerError' beginning at the given position.
+declReason :: LHsPos -> L Upp.LHsDecl -> Maybe Text
+declReason pos (L _ d) = case d of
+    Upp.LHsEqn _ ps e    -> firstAt pos ps "patterns are not enabled" <|> exprReason pos e
+    Upp.LHsSig _ t       -> typeReason pos t
+    Upp.LHsType _ tvs t  -> firstAt pos tvs "type parameters are not enabled" <|> typeReason pos t
+    -- We don't have a feature for constructor fields, so we only need to search through the types.
+    Upp.LHsData _ tvs cs ->
+        firstAt pos tvs "type parameters are not enabled" <|> asum (fmap (\(_, fs) -> asum (fmap (typeReason pos) fs)) cs)
+
+-- | Searches an expression for the source of a 'LayerError' beginning at the given position.
+--
+--   Lambdas and case expressions aren't searched, since every layer enabling them also enables patterns.
+--   If there is a 'LayerError' at a lambda or a case expression, then the keyword (@\\@ or @case@) would be the 
+--   place of the error per the definition of @F@ (or @F@ and @D@, in the case of @case@), so there isn't a need to check them further.
+exprReason :: LHsPos -> L Upp.LHsExpr -> Maybe Text
+exprReason pos (L (LHsSpan s _) e) = case e of
+    Upp.LHsInt _ | s == pos -> Just "integer literals are not enabled"
+    Upp.LHsList xs
+        | s == pos  -> Just "lists are not enabled"
+        | otherwise -> asum (fmap (exprReason pos) xs)
+    Upp.LHsTuple xs  -> between pos xs "tuples are not enabled" <|> asum (fmap (exprReason pos) xs)
+    Upp.LHsLet ds b  -> asum (fmap (declReason pos) ds) <|> exprReason pos b
+    Upp.LHsApp f x   -> exprReason pos f <|> exprReason pos x
+    Upp.LHsBin _ l r -> exprReason pos l <|> exprReason pos r
+    Upp.LHsNeg x     -> exprReason pos x
+    Upp.LHsIf c t f  -> exprReason pos c <|> exprReason pos t <|> exprReason pos f
+    _            -> Nothing
+
+-- | Searches a type for the source of a 'LayerError' beginning at the given position.
+typeReason :: LHsPos -> L Upp.LHsType -> Maybe Text
+typeReason pos (L (LHsSpan s _) t) = case t of
+    Upp.LHsTyVar _ 
+        | s == pos    -> Just "type variables are not enabled"
+    Upp.LHsTyList x
+        | s == pos    -> Just "list types are not enabled"
+        | otherwise   -> typeReason pos x
+    Upp.LHsTyTuple xs -> 
+        between pos xs "tuple types are not enabled" <|> asum (fmap (typeReason pos) xs)
+    Upp.LHsTyFn a b   -> typeReason pos a <|> typeReason pos b
+    Upp.LHsTyCon _ as -> 
+        firstAt pos as "type constructors with arguments are not enabled" <|> asum (fmap (typeReason pos) as)
+    _ -> Nothing
+
+-- | Produces a label if the first item in a 'Seq'uence begins at the given position.
+firstAt :: LHsPos -> Seq (L a) -> Text -> Maybe Text
+firstAt pos (L (LHsSpan s _) _ :<| _) msg 
+    | s == pos = Just msg
+firstAt _ _ _  = Nothing
+
+-- | Produces a label if the given position lies between the first and second items in a 'Seq'uence.
+--
+--   'between' is used to search for the comma in a tuple.
+between :: LHsPos -> Seq (L a) -> Text -> Maybe Text
+between pos (L (LHsSpan _ e) _ :<| L (LHsSpan s _) _ :<| _) msg
+    | e <= pos && pos < s = Just msg
+between _ _ _ = Nothing

@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Main where
 
 import Data.Version       (showVersion)
@@ -8,7 +9,7 @@ import qualified Data.Text.IO as Text
 
 import LH.Data.Error        (renderError)
 import LH.Feature.Parser    (parseProgram)
-import LH.Text.Parser.Error (LHsTextError(LayerError))
+import LH.Text.Parser.Error (LHsTextError(LayerError), layerReason)
 
 import qualified LH.Feature.Upp.Parser as Upp (parseProgram)
 
@@ -29,8 +30,9 @@ main = do
                             Text.putStrLn (renderError file src err)
                             die "" 
                         -- If the uppermost parser succeeds, then display a layer error.
-                        Right _  -> do
-                            Text.putStrLn (renderError file src (LayerError err))
+                        Right uppAst -> do
+                            let (label, fix) = layerReason err uppAst
+                            Text.putStrLn (renderError file src (LayerError err label fix))
                             die ""
                 Right ast -> print ast
         _ -> die "1 filepath expected"
