@@ -17,7 +17,7 @@ module LH.Text.Parser.ExpList (
     -- * Lists of expected tokens
     toPhrases, toPhrase,
     -- ** Layered Haskell
-    -- | Layered Haskell represents phrases as 'Text' values.
+    -- | Layered Haskell represents friendly phrases as 'Text' values.
     Exp, ExpList,
     -- ** Happy
     -- | Happy represents expected tokens as strings.
@@ -29,21 +29,16 @@ import Data.Text (Text)
 
 import qualified Data.Text as Text (dropAround, pack)
 
-import LH.Text.Pretty     (quotes)
-import LH.Text.Token      (LHsToken, isVirtual)
-import LH.Text.Token.Read (isTextOperator)
+import LH.Text.Pretty       (quotes)
+import LH.Text.Parser.Error (Exp, ExpList)
+import LH.Text.Token        (LHsToken, isVirtual)
+import LH.Text.Token.Read   (isTextOperator)
 
 -- | A single expected token produced by Happy.
 type HappyExp = String
 
 -- | A list of expected tokens produced by Happy.
 type HappyExpList = [String]
-
--- | A single phrase standing in for a expected token.
-type Exp = Text
-
--- | A list of phrases standing in for a list of expected tokens.
-type ExpList = [Text]
 
 -- | Rewrites a list of expected tokens as a list of friendlier phrases.
 --
@@ -85,8 +80,7 @@ toPhrases tok exs
 --       * Everything else is kept as is.
 toPhrase :: HappyExp -> Exp
 toPhrase ex' = 
-    -- Removes any surrounding single quotes. (Happy includes these, e.g., the terminal '=='.)
-    let ex = (Text.dropAround (== '\'') . Text.pack) ex' in
+    let ex = rewrite ex' in
     case ex of
         -- We'll briefly apply the lexer to determine whether `ex' is an operator.
         _ | isTextOperator ex -> "an operator"
@@ -94,3 +88,7 @@ toPhrase ex' =
           | ex == "con"       -> "a constructor"
           | ex == "int"       -> "an integer"
           | otherwise         -> quotes ex
+    where
+        -- Removes any surrounding single quotes. (Happy includes these, e.g., the terminal '=='.)
+        rewrite :: HappyExp -> Text
+        rewrite = Text.dropAround (== '\'') . Text.pack

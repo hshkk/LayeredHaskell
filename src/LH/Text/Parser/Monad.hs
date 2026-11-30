@@ -26,7 +26,9 @@ module LH.Text.Parser.Monad (
     -- ** Layout
     getInnermostLayout, pushLayout, popLayout,
     -- ** Brackets
-    LHsBracket (..), LHsBracketType (..), openBracketType, closeBracketType, pprOpenBracketType
+    LHsBracket (..), LHsBracketType (..), 
+    openBracketType, closeBracketType, 
+    pprOpenBracketType, pprCloseBracketType
     ) where
 
 import Control.Monad.Except (MonadError)
@@ -205,6 +207,11 @@ data LHsBracketType
 pprOpenBracketType :: LHsBracketType -> Text
 pprOpenBracketType BParen = Text.pack "("
 pprOpenBracketType BBrack = Text.pack "["
+
+-- | Pretty-prints the closing bracket corresponding to a 'LHsBracketType'.
+pprCloseBracketType :: LHsBracketType -> Text
+pprCloseBracketType BParen = Text.pack ")"
+pprCloseBracketType BBrack = Text.pack "]"
 
 -- | A bracket paired with the position at which it was pushed onto the stack.
 data LHsBracket = LHsBracket !LHsBracketType !LHsSpan

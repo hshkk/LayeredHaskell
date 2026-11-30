@@ -19,9 +19,13 @@ module LH.Data.Error (
     -- ** Reporting multiple errors
     LHsMaxError (..),
     -- ** Formatting
+    ErrorCode, Label, PossibleFix, 
     errorCode, possibleFix, reason,
     -- ** Underlining
-    underline, underlines, (+>)
+    underline, underlines,
+    -- ** Helper functions for spans
+    -- | The following functions are intended to be used alongside 'underline' and 'underlines'.
+    spanFrom, truncateSpan
     ) where
 
 import Data.Text  (Text)
@@ -93,21 +97,30 @@ instance LHsError a => LHsError (LHsMaxError a) where
 -- | Formats an error code with a prefix.
 errorCode :: Text -- ^ A prefix, typically one or two characters.
           -> Text -- ^ A uniquely assigned error code, typically two integers.
-          -> Text
+          -> ErrorCode
 errorCode pfx code = "\ESC[1;31m[" <> pfx <> code <> "]\ESC[0m"
 
 -- | Formats a possible fix.
-possibleFix :: Text -> Text
+possibleFix :: Text -> PossibleFix
 possibleFix s = "\ESC[34mpossible fix: " <> s <> "\ESC[0m"
 
 -- | Formats a reason for an error.
-reason :: Text -> Text
+reason :: Text -> PossibleFix
 reason s = "reason: " <> s
+
+-- | An error code.
+type ErrorCode = Text
+
+-- | A label; the text associated with a 'Errata.Types.Pointer'.
+type Label = Text
+
+-- | A possible fix.
+type PossibleFix = Text
 
 -- | Underlines a __single-line__ span alongside a label.
 underline :: FilePath    -- ^ The filepath of the source text.
           -> LHsSpan     -- ^ The source span to underline.
-          -> Text        -- ^ A label.
+          -> Label       -- ^ A label.
           -> Block
 underline file (LHsSpan (LHsPos l c) (LHsPos _ c')) label =
     blockSimple 
@@ -119,10 +132,10 @@ underline file (LHsSpan (LHsPos l c) (LHsPos _ c')) label =
         Nothing
 
 -- | Underlines a __single-line__ span alongside a label and a previous place in the source.
-underlines :: FilePath              -- ^ The filepath of the source text.
-           -> LHsSpan               -- ^ The primary source span to underline.
-           -> Text                  -- ^ A label for the primary source span.
-           -> Maybe (LHsSpan, Text) -- ^ A previous place in the source with a label.
+underlines :: FilePath               -- ^ The filepath of the source text.
+           -> LHsSpan                -- ^ The primary source span to underline.
+           -> Label                  -- ^ A label for the primary source span.
+           -> Maybe (LHsSpan, Label) -- ^ A previous place in the source with a label.
            -> Block
 underlines file main mainLabel Nothing = underline file main mainLabel
 underlines file main mainLabel (Just (prev, prevLabel)) =
@@ -137,8 +150,21 @@ underlines file main mainLabel (Just (prev, prevLabel)) =
     where
         toPointer (LHsSpan (LHsPos l c) (LHsPos _ c')) label = (l, c, c', Just label)
 
-infix 5 +>
-
 -- | Constructs a span of a given length starting at a given position.
-(+>) :: LHsPos -> Int -> LHsSpan
-pos +> len = LHsSpan pos (pos { posCol = posCol pos + len })
+spanFrom :: LHsPos    -- ^ The starting position of the span.
+         -> Int       -- ^ The length of the span.
+         -> LHsSpan
+spanFrom pos len = LHsSpan pos (pos { posCol = posCol pos + len })
+
+-- | Truncates a multi-line span, transforming it into a single-line span.
+--   The source text is required to identify where the first line of the span ends.
+truncateSpan :: LHsSpan 
+             -> Text            -- ^ The source text itself.
+             -> (LHsSpan, Bool) -- ^ The truncated span alongside a Boolean indicating whether the input was changed.
+truncateSpan sp@(LHsSpan s@(LHsPos l c) (LHsPos l' _)) src
+    | l == l'   = (sp, False)
+    | otherwise = (LHsSpan s (LHsPos l c'), True)
+    where
+        c' = case drop (l - 1) (Text.lines src) of
+            (x:_) -> max c (Text.length x + 1)
+            []    -> c
