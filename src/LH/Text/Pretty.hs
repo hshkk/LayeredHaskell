@@ -1,6 +1,6 @@
 {- |
 Module      : LH.Text.Pretty
-Description : Convenient definitions for formatting 'Data.Text' values.
+Description : Formatting 'Data.Text' values.
 Copyright   : (c) Hangil Kim, 2026
                   Kairon Johnson, 2026
                   Leonidas Sallos, 2026

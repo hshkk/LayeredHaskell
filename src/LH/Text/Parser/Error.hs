@@ -111,7 +111,7 @@ instance LHsError LHsTextError where
         where
             commentHint = Just $ possibleFix $
                 "add" <+> quotes "-}" <+> "somewhere after" <+> quotes "{-" <+> "to close the comment"
-    buildError file err@(ParseError (LHsSpan start end) bad prev ex) =
+    buildError file err@(ParseError (LHsSpan start end) bad prev exs) =
         errataSimple
             (Just $ errorCodeWith err <+> "Syntax error")
             (underlines file main label prev)
@@ -119,16 +119,16 @@ instance LHsError LHsTextError where
         where
             -- Virtual tokens have an empty span, so we underline at least one character.
             main  = LHsSpan start (end { posCol = max (posCol end) (posCol start + 1) })
-            exl   = "expected" <+> Text.intercalate " or " ex
+            exl   = "expected" <+> Text.intercalate " or " exs
             -- A label for the underlined token.
             -- A virtual token uses the `parseErrorLabel' since the expected list can't say why the error occurred in general.
             -- A non-virtual token uses the expected list, since the `parseErrorLabel' message would just repeat what it intends to say.
             -- If the expected list is empty, then we can just use `parseErrorLabel' message, because it's better than nothing!
-            label | isVirtual bad || null ex = parseErrorLabel bad
-                  | otherwise                = exl
+            label | isVirtual bad || null exs = parseErrorLabel bad
+                  | otherwise                 = exl
             -- The body for the error here is just the expected list if the label wasn't able to show it.
-            body  | isVirtual bad && not (null ex) = Just exl
-                  | otherwise                      = Nothing
+            body  | isVirtual bad && not (null exs) = Just exl
+                  | otherwise                       = Nothing
     buildError file err@(LayerError (ParseError sp _ _ _) label fix) =
         errataSimple
             (Just $ errorCodeWith err <+> "Layer-specific syntax error")
@@ -142,7 +142,7 @@ parseErrorLabel LHsTkVSemi  = "a new definition starts here, but the previous on
 parseErrorLabel LHsTkVClose = "something above this is incomplete"
 parseErrorLabel _           = "this was not expected here"
 
--- | Determines the source of a 'LayerError' (and thus a 'ParseError'), producing a label and a possible fix.
+-- | Attempts to identify the source of a 'LayerError' (and thus a 'ParseError'), producing a label and a possible fix.
 --
 --   Some tokens alone are sufficient to identify the issue, like keywords or operators.
 --   Others, like variables, aren't enough to figure out what went wrong, so 'layerReason' will search the AST produced by the

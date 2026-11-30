@@ -67,7 +67,7 @@ type FeatureName = String
 -- | The name of a Haskell module or Happy grammar (which itself denotes a Haskell module).
 type ModuleName = String
 
--- | A language feature \(f\) is represented using four components: the files holding its Haskell modules,
+-- | A language feature \(f\) is represented using four primary components: a set of Haskell source files,
 --   at most one Happy grammar file, and two nested sets of feature names that represent what \(f\) depends on,
 --   and in what cases \(f\) is automatically enabled.
 --
@@ -77,7 +77,11 @@ type ModuleName = String
 --      ['dependsOn']: ...denotes /all/ conditions holding.
 --      ['impliedBy']: ...denotes /some/ condition holding.
 --
---   See 'feature'.
+--   The two remaining components are a description of \(f\) ('descrip') and whether
+--   \(f\) can be enabled manually ('hidden').
+--
+--   'feature' is a smart constructor for 'Feature' values that might be more preferable for use, as it uses
+--   a helper datatype 'Dependency' to more idiomatically express dependencies and implications.
 data Feature = Feature
     { descrip   :: String                  -- ^ A short description of \(f\).
     , modules   :: [FilePath]              -- ^ Haskell source files.
@@ -92,14 +96,14 @@ data Feature = Feature
         --   @{{A}, {B, C}}@ means @A@ or (@B@ and @C@). See 'dnf'.
     , hidden    :: Bool
         -- ^ If 'True', \(f\) may only be enabled automatically.
+        --   
+        --   'hidden' prevents features that might produce partial or invalid files from being enabled at will.
     }
 
 -- | Builds a 'Feature' \(f\) specified in terms of values of type 'Dependency'.
 --   The two 'Dependency' arguments are automatically converted into the respective normal forms. See 'cnf' and 'dnf'.
 --   
---   The filepaths 'feature' expects should be written relative to @LayeredHaskell-make\/src\/LH\/Feature\/@.
---
---   Note that since 'feature' takes 'Dependency' arguments, it's easier to construct features using this over the original constructor 'Feature'.
+--   The filepaths 'feature' expects are relative to @LayeredHaskell-make\/src\/LH\/Feature\/@.
 feature
     :: String            -- ^ A short description of \(f\). See 'descrip'.
     -> [FilePath]        -- ^ Haskell source files (specified /relatively/, e.g. @E/AbsSyn.hs@). See 'modules'.
@@ -235,12 +239,14 @@ check reg names =
     , clause <- Set.toList (dependsOn feat)
     , Set.disjoint clause names ]
 
--- | Decides which features are really needed for a selection with respect to the 'registry'.
+-- | With respect to a 'Registry', resolves all dependencies and implications within the input 'Layer''.
+--   For instance, if the input 'Registry' is 'registry' and the input 'Layer'' is @{B}@ (taking some liberties with the notation), 
+--   @'resolve' 'registry' {B, F, D} == 'Right' [B, F, D, C, E]@.
 --  
---   'resolve' generates an error if any of the following are true.
+--   'resolve' emits an error if any of the following are true.
 --
 --       * One or more 'hidden' features were manually enabled.
---       * The 'registry' is ill-formed in that it contains unknown features.
+--       * The input 'Registry' is ill-formed in that it contains unknown features.
 --       * The enabled features have dependencies that cannot be unambiguously resolved.
 --
 --   The last case occurs when, say, a feature @A@ depends on features @B@ or @C@, but only @A@ was manually enabled.
@@ -407,7 +413,7 @@ list = printFeatures "Listing features..." (Map.filter (not . hidden) registry) 
 listAll :: IO ()
 listAll = printFeatures "Listing all features..." registry descrip
 
--- | Lists all feature dependencies and implications.
+-- | Lists all dependencies and implications between features in the 'registry'.
 listDeps :: IO ()
 listDeps = printFeatures "Listing all dependencies and joint implications..." registry detail
     where
@@ -426,7 +432,7 @@ listDeps = printFeatures "Listing all dependencies and joint implications..." re
 -------------------------------------------------------------------------------
 -- Listing layers
 
--- | Generates a list of all layers.
+-- | Generates a list of all layers generatable from the features in the 'registry'.
 --
 --   The Boolean paired with a 'FeatureName' is 'True' when the feature must be enabled manually.
 layers :: LHsMakeError [[(FeatureName, Bool)]]
@@ -444,7 +450,7 @@ layers = do
         -- False means that the feature can be automatically enabled as a dependency.
         manual names name = not (name `Set.member` select registry (Set.delete name names))
 
--- | Generates and prints a list of all possible (non-redundant) layers, 
+-- | Generates and prints a list of all possible (non-redundant) layers from the features in the 'registry', 
 --   with dependencies and implications automatically resolved.
 --   Dependencies that must be manually enabled are printed in color.
 generate :: IO ()
@@ -459,9 +465,7 @@ generate = do
             putStrLn $ infoLabel (show (length entries)) ++ " layers found!"
         paint (name, manual) = if manual then colored name else name
 
--- | Produces the layers colored by 'generate'.
---
---   One can interpret 'generateLayers' as a filtering of 'layers' lifted into the 'IO' monad.
+-- | Extracts the layers colored by 'generate'.
 generateLayers :: IO [Layer]
 generateLayers =
     either (die . errLabel)
@@ -501,7 +505,7 @@ combine :: Ord a => Set (Set a) -> Set (Set a) -> Set (Set a)
 combine xs ys = Set.map (uncurry Set.union) (Set.cartesianProduct xs ys)
 
 -- | Computes the conjunctive normal form (CNF) of a 'Dependency'.
---   See 'LH.Data.Feature.dependsOn'.
+--   See 'dependsOn'.
 --
 --   CNF denotes a set of requirements, each a set of features that must /all/ be enabled.
 cnf :: Dependency -> Set (Set FeatureName)
@@ -511,7 +515,7 @@ cnf (Any deps) = foldr (combine . cnf) (Set.singleton Set.empty) deps
 cnf (All deps) = foldMap cnf deps
 
 -- | Computes the disjunctive normal form (DNF) of a 'Dependency'.
---   See 'LH.Data.Feature.impliedBy'.
+--   See 'impliedBy'.
 --
 --   DNF denotes a set of alternatives, each a set of features that of which /one/ must be enabled.
 dnf :: Dependency -> Set (Set FeatureName)

@@ -51,7 +51,7 @@ The following (somewhat contrived) example illustrates its use on two Haskell fi
 {-# LANGUAGE UndecidableInstances #-}
 module LHMake.Control.Superimposition (
     -- * Superimposition
-    Superimposable (..), Identifiable (..),
+    Superimposable (..), Identifiable (..), Ann (..),
     -- ** Parsing
     parseMode,
     -- ** Identifiers
@@ -84,7 +84,7 @@ infixl 6 -->
 --   \(L\) and \(R\) are assumed to have the same 'Identifier', as defined by the 'Identifiable' typeclass.
 --
 --   By default, \(L\) overrides the contents of \(R\).
---   Specific instances replace this behavior with a merging semantics.
+--   Specific instances replace this behavior with a more nuanced merging semantics.
 class Superimposable a where
     -- | Superimposes two values.
     --   
@@ -127,7 +127,7 @@ instance (Identifiable a, Eq (Identifier a), Superimposable a) => Superimposable
 parseMode :: H.ParseMode
 parseMode = H.defaultParseMode { H.fixities = Nothing }
 
--- | A wrapper for enabling equality checks between 'H.Annotated' AST nodes (via 'H.(=~=)').
+-- | A wrapper for enabling equality checks between 'H.Annotated' AST nodes (via 'H.=~=').
 newtype Ann a ann = Ann (a ann)
 
 instance (H.Annotated a, Eq (a ())) => Eq (Ann a ann) where

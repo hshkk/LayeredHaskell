@@ -22,19 +22,18 @@ module LH.Feature.Parser (
 import Control.Monad.Except (throwError)
 import Control.Monad.State.Strict (get)
 
-import Data.List     (nub)
 import Data.Sequence (Seq, (|>), (<|))
 import Data.Text     (Text)
 
-import qualified Data.Text     as Text (dropAround, pack)
 import qualified Data.Sequence as Seq
 
 import LH.Data.SrcLoc
 import LH.Feature.AbsSyn
 import LH.Text.Lexer
-import LH.Text.Parser.Error (LHsTextError(ParseError))
+import LH.Text.Parser.Error   (LHsTextError(ParseError))
+import LH.Text.Parser.ExpList (toPhrases)
 import LH.Text.Parser.Monad
-import LH.Text.Pretty       ((<+>), quotes)
+import LH.Text.Pretty         ((<+>), quotes)
 import LH.Text.Token
 }
 
@@ -170,11 +169,11 @@ parseProgram = runLHsParser (beginProgram >> program)
 
 -- | Reports a token that the parser didn't expect.
 parseError :: LHsLexeme -> [String] -> LHsParser a
-parseError (LHsLexeme sp tok) ex = do
+parseError (LHsLexeme sp tok) exs = do
     st <- get
     let brs = stBrack st
     let nv  = stNVirt st
-    throwError (ParseError sp tok (prev tok brs nv) (toPhrases (isVirtual tok) ex))
+    throwError (ParseError sp tok (prev tok brs nv) (toPhrases tok exs))
     where
         -- Finds a previous place in the source worth pointing at, and adds a label.
         prev :: LHsToken -> [LHsBracket] -> Maybe LHsSpan -> Maybe (LHsSpan, Text)
@@ -186,38 +185,6 @@ parseError (LHsLexeme sp tok) ex = do
             -- If a definition is incomplete...
             | isVirtual tok, Just sp <- nv = Just (sp, "this definition is incomplete from here")
             | otherwise                    = Nothing
-
--- | Rewrites the parser's expected tokens into simpler phrases.
-toPhrases :: Bool -> [String] -> [Text]
-toPhrases virt names
-    -- If there are more than 4 expected tokens, remove the list entirely (to avoid an unnecessarily long list).
-    | length nvirt > 4 = []
-    -- If the list of expected tokens contains a SEMI or a CLOSE and the unexpected token is virtual,
-    -- we add "the end of the definition" to the list of phrases.
-    | semiOrClose && virt = nvirt ++ ["the end of the definition"]
-    -- Otherwise, we produce just the list of expected non-virtual tokens.
-    | otherwise = nvirt
-    where
-        -- The list of expected tokens with any surrounding single quotes removed.
-        -- (Happy includes these in the expected list, e.g., the terminal '=='.)
-        toks    = map (Text.dropAround (== '\'') . Text.pack) names
-        -- A predicate for whether any one of the expected tokens was SEMI or CLOSE.
-        semiOrClose = any (`elem` ["SEMI", "CLOSE"]) toks
-        -- A list of expected non-virtual tokens.
-        -- Since an operator only says the expression could continue, 
-        -- we opt to hide it from the expected token list when something more specific is expected.
-        nvirt   = dropOperators $ nub [toPhrase tok | tok <- toks, tok `notElem` ["OPEN", "SEMI", "CLOSE"]]
-        dropOperators ps = case filter (/= "an operator") ps of
-            [] -> ps
-            qs -> qs
-        -- Assigns a phrase to a single nonterminal.
-        toPhrase t
-            | t `elem` ["++", ":", "!!", "$", ".", "+", "-", "*", "||", "&&", "<", ">", "<=", ">=", "==", "/="]
-                         = "an operator"
-            | t == "var" = "a variable"
-            | t == "con" = "a constructor"
-            | t == "int" = "an integer"
-            | otherwise  = quotes t
 
 -- | Parses an identifier.
 ident :: LHsLexeme -> Id

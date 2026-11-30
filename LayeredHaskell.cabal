@@ -83,9 +83,11 @@ library
         LH.Feature.Upp.Parser
         LH.Text.Lexer
         LH.Text.Parser.Error
+        LH.Text.Parser.ExpList
         LH.Text.Parser.Monad
         LH.Text.Pretty
         LH.Text.Token
+        LH.Text.Token.Read
 
     -- Modules included in this library but not exported.
     -- other-modules:

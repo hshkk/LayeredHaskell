@@ -21,7 +21,8 @@ Download the archive corresponding to your operating system from the [latest rel
 |`LayeredHaskell-win.zip`|Windows|
 |`LayeredHaskell-osx.tar.gz`|macOS|
 
-If you do not see your operating system, you may have to follow the instructions in the [Building From Source](#building-from-source) section to build the binaries yourself.
+> [!NOTE]
+> If you do not see your operating system, you may have to follow the instructions in the [Building From Source](#building-from-source) section to build the binaries yourself.
 
 ## Building From Source
 
@@ -56,9 +57,11 @@ Execute the following commands.
 git clone https://github.com/hshkk/LayeredHaskell.git
 cd LayeredHaskell
 ```
-Reference the [Usage](#usage) section for information on what commands are available.
+> [!TIP]
+> Reference the [Usage](#usage) section for information on what commands are available.
 
-Note that it is _not_ recommended to use `cabal install` on either `LayeredHaskell` or `LayeredHaskell-make`, as the generated executable will likely not function as intended, if at all. One should only use `cabal run` as the [Usage](#usage) section describes, or write a (local) command alias.
+> [!WARNING]
+> Note that it is _not_ recommended to use `cabal install` on either `LayeredHaskell` or `LayeredHaskell-make`, as the generated executable will likely not function as intended, if at all. One should only use `cabal run` as the [Usage](#usage) section describes, or write a (local) command alias.
 
 # Usage
 
@@ -71,7 +74,9 @@ To enable (or disable) features, execute the following.
 cabal run LayeredHaskell-make -- set <features>
 ```
 Substitute `<features>` for a (nonempty) set of features separated by spaces.
-To see what features can be enabled, refer to the [What's available?](#whats-available) section.
+
+> [!TIP]
+> To see what features can be enabled, refer to the [What's available?](#whats-available) section.
 
 Execute the following command to inspect the set of enabled features without changing the existing configuration.
 ```
@@ -109,7 +114,8 @@ The main executable can be invoked as follows. (Alternatively, `LayeredHaskell` 
 ```
 cabal run LayeredHaskell -- <filepath>
 ```
-Currently, the file located at `<filepath>` will be parsed, and its abstract syntax tree will be printed (provided that there are no parse errors). This will soon be fed into a typechecker and then an interpreter.
+> [!NOTE]
+> Currently, the file located at `<filepath>` will be parsed, and its abstract syntax tree will be printed (provided that there are no parse errors). This will soon be fed into a typechecker and then an interpreter.
 
 ## Disclaimer
 
