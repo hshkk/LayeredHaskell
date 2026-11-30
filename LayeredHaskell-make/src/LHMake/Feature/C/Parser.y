@@ -45,8 +45,8 @@ Expr :: { L LHsExpr }
        { let alts = $5 <| $6 in L ($1 ><* fmap snd alts) (LHsCase $2 alts) }
 
 CaseAlts :: { Seq LHsAlt }
-         : SEMI CaseAlt CaseAlts                  { $2 <| $3 }
-         | {- ε -}                                { Seq.empty }
+         : SEMI CaseAlt CaseAlts { $2 <| $3 }
+         | {- ε -}               { Seq.empty }
 
 CaseAlt :: { LHsAlt }
-        : Pat '->' Expr                           { ($1, $3) }
+        : Pat '->' Expr          { ($1, $3) }

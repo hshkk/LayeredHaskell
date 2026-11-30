@@ -10,12 +10,15 @@ Maintainer  : kimhang@oregonstate.edu
 Stability   : experimental
 
 This module provides a representation of lexical and syntax errors, including those that are layer-specific.
+A number of definitions for identifying sources of layer-specific syntax errors is thus included in this module.
 -}
 {-# LANGUAGE OverloadedStrings #-}
 module LH.Text.Parser.Error (
     -- * Errors
     LHsTextError (..), 
     -- ** Sources of layer-specific errors
+    -- | To identify sources of layer-specific syntax errors, note that the parser and AST corresponding to the /uppermost/ layer is used.
+    --   This follows from the notion that these errors occur when a layer's parser fails while the uppermost layer's parser succeeds.
     layerReason, declReason, exprReason, typeReason
     ) where
 
@@ -47,11 +50,12 @@ import qualified LH.Feature.Upp.AbsSyn as Upp
 data LHsTextError
     = LexicalError    !LHsPos !Text         -- ^ A lexical error emitted by Alex.
     | UnclosedComment !LHsPos               -- ^ An unclosed multi-line comment error emitted by Alex.
-    | ParseError      !LHsSpan !LHsToken !(Maybe (LHsSpan, Text))
+    | ParseError      !LHsSpan !LHsToken !(Maybe (LHsSpan, Text)) ![Text]
         -- ^ A parse error emitted by Happy. 
         --
-        --   The first argument indicates where an unexpected token starts and ends in the source.
+        --   The first argument indicates where an unexpected token (the second argument) starts and ends in the source.
         --   The (optional) third argument is a previous place in the source alongside a label.
+        --   The fourth argument is a list of phrases indicating what was expected to come next.
     | LayerError      LHsTextError !(Maybe Text) !(Maybe Text)
         -- ^ A parse error emitted /outside/ of Happy.
         --
@@ -80,7 +84,7 @@ errorCodePrefix = "T"
 errorCodeWith :: LHsTextError -> Text
 errorCodeWith (LexicalError _ _)  = errorCode errorCodePrefix "00"
 errorCodeWith (UnclosedComment _) = errorCode errorCodePrefix "01"
-errorCodeWith (ParseError _ bad _)
+errorCodeWith (ParseError _ bad _ _)
     | isVirtual  bad = errorCode errorCodePrefix "11"
     | otherwise      = errorCode errorCodePrefix "10"
 errorCodeWith (LayerError _ (Just _) _) = errorCode errorCodePrefix "91"
@@ -107,15 +111,25 @@ instance LHsError LHsTextError where
         where
             commentHint = Just $ possibleFix $
                 "add" <+> quotes "-}" <+> "somewhere after" <+> quotes "{-" <+> "to close the comment"
-    buildError file err@(ParseError (LHsSpan start end) bad prev) =
+    buildError file err@(ParseError (LHsSpan start end) bad prev ex) =
         errataSimple
             (Just $ errorCodeWith err <+> "Syntax error")
-            (underlines file main (parseErrorLabel bad) prev)
-            Nothing
+            (underlines file main label prev)
+            body
         where
             -- Virtual tokens have an empty span, so we underline at least one character.
-            main = LHsSpan start (end { posCol = max (posCol end) (posCol start + 1) })
-    buildError file err@(LayerError (ParseError sp _ _) label fix) =
+            main  = LHsSpan start (end { posCol = max (posCol end) (posCol start + 1) })
+            exl   = "expected" <+> Text.intercalate " or " ex
+            -- A label for the underlined token.
+            -- A virtual token uses the `parseErrorLabel' since the expected list can't say why the error occurred in general.
+            -- A non-virtual token uses the expected list, since the `parseErrorLabel' message would just repeat what it intends to say.
+            -- If the expected list is empty, then we can just use `parseErrorLabel' message, because it's better than nothing!
+            label | isVirtual bad || null ex = parseErrorLabel bad
+                  | otherwise                = exl
+            -- The body for the error here is just the expected list if the label wasn't able to show it.
+            body  | isVirtual bad && not (null ex) = Just exl
+                  | otherwise                      = Nothing
+    buildError file err@(LayerError (ParseError sp _ _ _) label fix) =
         errataSimple
             (Just $ errorCodeWith err <+> "Layer-specific syntax error")
             (underline file sp (fromMaybe "this was not expected here" label))
@@ -134,7 +148,7 @@ parseErrorLabel _           = "this was not expected here"
 --   Others, like variables, aren't enough to figure out what went wrong, so 'layerReason' will search the AST produced by the
 --   uppermost parser to identify the discrepancy.
 layerReason :: LHsTextError -> Seq (L Upp.LHsDecl) -> (Maybe Text, Maybe Text)
-layerReason (ParseError (LHsSpan start _) bad _) decls
+layerReason (ParseError (LHsSpan start _) bad _ _) decls
     -- If the token alone is sufficient to identify the issue...
     | Just why <- explain =
         ( Just ("the use of" <+> qbad <+> "is not enabled")

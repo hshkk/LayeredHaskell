@@ -49,8 +49,7 @@ module LH.Feature.Parser (
 
 -- A sequence of constructor declarations (separated by pipes).
 Cons :: { Seq (L (Id, Seq (L LHsType))) }
-    : {- ε -}         { Seq.empty }
-    | Con             { Seq.singleton $1 }
+    : Con             { Seq.singleton $1 }
     | Cons '|' Con    { $1 |> $3 }
 
 -- A constructor declaration.
