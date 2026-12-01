@@ -23,8 +23,8 @@ module LH.Feature.AbsSyn (
     LHsPat (..),
     -- ** Types
     LHsType,
-    -- ** Environments
-    LHsEnv
+    -- * Environments
+    LHsEnv, LHsTEnv
     ) where
 
 import Data.Map       (Map)
@@ -69,5 +69,8 @@ data LHsPat
 -- -- | A type.
 -- data LHsType
 
--- | An environment of variable-value bindings.
+-- | Environments map variables to values.
 type LHsEnv = Map Id LHsVal
+
+-- | Type environments map variables to types.
+type LHsTEnv = Map Id LHsType

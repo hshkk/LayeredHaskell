@@ -81,13 +81,16 @@ library
         LH.Feature.Parser
         LH.Feature.Upp.AbsSyn
         LH.Feature.Upp.Parser
+        LH.Interpreter.Monad
         LH.Text.Lexer
+        LH.Text.Parser.Brackets
         LH.Text.Parser.Error
         LH.Text.Parser.ExpList
         LH.Text.Parser.Monad
         LH.Text.Pretty
         LH.Text.Token
         LH.Text.Token.Read
+        LH.Typechecker.Monad
 
     -- Modules included in this library but not exported.
     -- other-modules:

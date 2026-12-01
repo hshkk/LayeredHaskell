@@ -16,6 +16,8 @@ A number of definitions for identifying sources of layer-specific syntax errors 
 module LH.Text.Parser.Error (
     -- * Errors
     LHsTextError (..), 
+    -- ** Pointing to previous places in the source
+    prevLabel,
     -- ** Lists of expected tokens
     Exp, ExpList,
     -- ** Sources of layer-specific errors
@@ -38,6 +40,7 @@ import qualified Data.Text as Text
 import LH.Data.Error
 import LH.Data.SrcLoc 
     (LHsPos (..), LHsSpan (..), L(..))
+import LH.Text.Parser.Brackets (LHsBracket(LHsBracket), pprOpenBracketType)
 import LH.Text.Pretty
     ((<+>), quotes)
 import LH.Text.Token  
@@ -62,8 +65,8 @@ data LHsTextError
         -- ^ A parse error emitted by Happy. 
         --
         --   The first argument indicates where an unexpected token (the second argument) starts and ends in the source.
-        --   The (optional) third argument is a previous place in the source alongside a label.
-        --   The fourth argument is a list of phrases indicating what was expected to come next.
+        --   The (optional) third argument is a previous place in the source alongside a label (see 'prevLabel').
+        --   The fourth argument is a list of phrases indicating what was expected to come next (see 'LH.Text.Parser.ExpList.toPhrases').
     | LayerError      LHsTextError !(Maybe Label) !(Maybe PossibleFix)
         -- ^ A parse error emitted /outside/ of Happy.
         --
@@ -96,6 +99,27 @@ errorCodeWith (ParseError _ bad _ _)
     | otherwise      = errorCode errorCodePrefix "10"
 errorCodeWith (LayerError _ _ _) = errorCode errorCodePrefix "99"
 
+-- | Finds a previous place in the source worth pointing at.
+--   
+--       [Brackets]:       If there is an unclosed bracket, 'prevLabel' will point to the bracket that opened it.
+--       [Virtual tokens]: If the unexpected token is virtual and 'LH.Text.Parser.Monad.stNVirt' is not 'Nothing', 
+--                         then 'prevLabel' points to 'LH.Text.Parser.Monad.stNVirt' and states @"this definition is incomplete from here"@.
+prevLabel :: LHsToken                 -- ^ An unexpected token.
+          -> [LHsBracket]             -- ^ A stack of unclosed brackets. 
+                                      --   See 'LH.Text.Parser.Monad.stBrack'.
+          -> Maybe LHsSpan            -- ^ The span of the last seen non-virtual token. 
+                                      --   See 'LH.Text.Parser.Monad.stNVirt'.
+          -> Maybe (LHsSpan, Label)
+prevLabel tok brs nv
+    | not (isVirtual tok)          = Nothing
+    -- If a bracket is unclosed...
+    | LHsBracket bty sp : _ <- brs = 
+        Just (sp, "this" <+> quotes (pprOpenBracketType bty) <+> "is never closed")
+    -- If a definition is incomplete...
+    | isVirtual tok, Just sp <- nv = Just (sp, "this definition is incomplete from here")
+    | otherwise                    = Nothing
+
+-- | The wording for lexical and syntax errors are mostly defined within this instance.
 instance LHsError LHsTextError where
     buildError file err@(LexicalError pos bad) =
         errataSimple
@@ -145,7 +169,7 @@ instance LHsError LHsTextError where
 -- | Labels for unexpected tokens in 'ParseError's.
 parseErrorLabel :: LHsToken -> Label
 parseErrorLabel LHsTkVSemi  = "a new definition starts here, but the previous one is incomplete"
-parseErrorLabel LHsTkVClose = "something above this is incomplete"
+parseErrorLabel LHsTkVClose = "something before this is incomplete"
 parseErrorLabel _           = "this was not expected here"
 
 -- | Attempts to identify the source of a 'LayerError' (and thus a 'ParseError'), producing a label and a possible fix.

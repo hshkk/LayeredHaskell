@@ -15,7 +15,7 @@ and provides a few formatting helpers to aid in the construction of error messag
 {-# LANGUAGE OverloadedStrings #-}
 module LH.Data.Error (
     -- * Errors
-    LHsError (..),
+    LHsError (..), reportError,
     -- ** Reporting multiple errors
     LHsMaxError (..),
     -- ** Formatting
@@ -28,15 +28,17 @@ module LH.Data.Error (
     spanFrom, truncateSpan
     ) where
 
-import Data.Text  (Text)
+import Data.Text      (Text)
 
 import Errata
 import Errata.Styles
 
 import qualified Data.Text      as Text
+import qualified Data.Text.IO   as Text (putStrLn)
 import qualified Data.Text.Lazy as LazyText
 
 import LH.Data.SrcLoc (LHsPos (..), LHsSpan (..))
+import LH.Text.Pretty ((<+>))
 
 -- | A type representing an error is obligated to implement two functions: 'renderError' and 'buildError'.
 -- 
@@ -56,6 +58,14 @@ class LHsError a where
                 -> Errata    -- ^ A pretty-printable representation of the error.
                              --   This is where the error message itself should be written,
                              --   in addition to places in the source that it may need to point to.
+
+-- | Prints an error to the terminal using 'renderError'.
+reportError :: LHsError a
+            => FilePath  -- ^ The filepath of the source text. 
+            -> Text      -- ^ The source text itself.
+            -> a         -- ^ An error.
+            -> IO ()
+reportError file src err = Text.putStrLn (renderError file src err)
 
 -- | Multiple simultaneous errors are all printed.
 -- 
@@ -81,18 +91,21 @@ newtype LHsMaxError a = LHsMaxError (Int, [a])
 instance LHsError a => LHsError (LHsMaxError a) where
     renderError file src (LHsMaxError (n, errs)) =
         let m = length errs in
-        renderError file src (take n errs) <> 
-            if m > n 
-            then "\n...and " <> Text.pack (show (m - n)) <> " more errors" 
-            else ""
+        renderError file src (take n errs) <> if m > n then andNMoreErrors (m - n) else ""
     buildError file (LHsMaxError (n, errs)) =
         let m = length errs in
         (buildError file (take n errs)) 
             { errataBody = 
-                if m > n 
-                then Just $ "\n...and " <> Text.pack (show (m - n)) <> " more errors"
-                else Nothing 
+                if m > n then Just $ andNMoreErrors (m - n) else Nothing 
             }
+
+-- | Produces the message @"...and @\(n\)@ more errors"@.
+andNMoreErrors :: Int -> Text
+andNMoreErrors n = "\n...and" <+> Text.pack (show n) <+> "more" <+> errorPluralization n
+    where
+        errorPluralization :: Int -> Text
+        errorPluralization 1 = "error"
+        errorPluralization _ = "errors"
 
 -- | Formats an error code with a prefix.
 errorCode :: Text -- ^ A prefix, typically one or two characters.

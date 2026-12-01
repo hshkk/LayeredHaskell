@@ -24,11 +24,7 @@ module LH.Text.Parser.Monad (
     -- ** Startcodes
     LHsStcd (..), getStcd, pushStcd, popStcd,
     -- ** Layout
-    getInnermostLayout, pushLayout, popLayout,
-    -- ** Brackets
-    LHsBracket (..), LHsBracketType (..), 
-    openBracketType, closeBracketType, 
-    pprOpenBracketType, pprCloseBracketType
+    getInnermostLayout, pushLayout, popLayout
     ) where
 
 import Control.Monad.Except (MonadError)
@@ -45,8 +41,9 @@ import qualified Data.ByteString    as Byte
 import qualified Data.Text          as Text
 import qualified Data.Text.Encoding as Text
 
-import LH.Data.SrcLoc       (LHsPos (..), LHsSpan (..))
-import LH.Text.Parser.Error (LHsTextError)
+import LH.Data.SrcLoc          (LHsPos (..), LHsSpan (..))
+import LH.Text.Parser.Brackets (LHsBracket(LHsBracket), openBracketType, closeBracketType)
+import LH.Text.Parser.Error    (LHsTextError)
 import LH.Text.Token  
     (LHsToken (..), isVirtual)
 
@@ -194,46 +191,3 @@ pushLayout c = modify (\st -> st { stLayout = c : stLayout st })
 popLayout :: LHsParser ()
 popLayout = modify (\st -> st { stLayout = drop 1 (stLayout st) })
 
--------------------------------------------------------------------------------
--- Brackets
-
--- | A bracket type.
-data LHsBracketType 
-    = BParen    -- ^ A parenthesis.
-    | BBrack    -- ^ A square bracket.
-    deriving Eq
-
--- | Pretty-prints the opening bracket corresponding to a 'LHsBracketType'.
-pprOpenBracketType :: LHsBracketType -> Text
-pprOpenBracketType BParen = Text.pack "("
-pprOpenBracketType BBrack = Text.pack "["
-
--- | Pretty-prints the closing bracket corresponding to a 'LHsBracketType'.
-pprCloseBracketType :: LHsBracketType -> Text
-pprCloseBracketType BParen = Text.pack ")"
-pprCloseBracketType BBrack = Text.pack "]"
-
--- | A bracket paired with the position at which it was pushed onto the stack.
-data LHsBracket = LHsBracket !LHsBracketType !LHsSpan
-
--- | Identifies which type of bracket a token opens, if any.
---
--- ==== __Example__
---
--- >>> openBracketType LHsTkLParen
--- Just BParen
-openBracketType :: LHsToken -> Maybe LHsBracketType
-openBracketType LHsTkLParen = Just BParen
-openBracketType LHsTkLBrack = Just BBrack
-openBracketType _           = Nothing
-
--- | Identifies which type of bracket a token closes, if any.
---
--- ==== __Example__
---
--- >>> closeBracketType LHsTkRParen
--- Just BParen
-closeBracketType :: LHsToken -> Maybe LHsBracketType
-closeBracketType LHsTkRParen = Just BParen
-closeBracketType LHsTkRBrack = Just BBrack
-closeBracketType _           = Nothing
