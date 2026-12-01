@@ -49,9 +49,7 @@ module LH.Feature.Parser (
 -- Expressions
 
 Expr :: { L LHsExpr }
-    : '[' ListExpr ']'                        { L ($1 >< $3) (LHsList $2)                  }
-    | '(' Expr ',' Expr CommaExprs ')'        { L ($1 >< $6) (LHsTuple ($2 <| ($4 <| $5))) }
-    | Expr ':' Expr                           { L ($1 >< $3) (LHsBin LHsListCons $1 $3)    }
+    : Expr ':' Expr                           { L ($1 >< $3) (LHsBin LHsListCons $1 $3)    }
     | Expr '++' Expr                          { L ($1 >< $3) (LHsBin LHsListAppend $1 $3)  }
     | Expr '!!' Expr                          { L ($1 >< $3) (LHsBin LHsListIndex $1 $3)   }
 
@@ -59,6 +57,10 @@ Bin :: { LHsBin }
     : ':'                                     { LHsListCons   }
     | '++'                                    { LHsListAppend }
     | '!!'                                    { LHsListIndex  }
+
+Atom :: { L LHsExpr }
+    : '[' ListExpr ']'                        { L ($1 >< $3) (LHsList $2)                  }
+    | '(' Expr ',' Expr CommaExprs ')'        { L ($1 >< $6) (LHsTuple ($2 <| ($4 <| $5))) }
 
 ListExpr :: { Seq (L LHsExpr) }
     : Expr CommaExprs                         { $1 <| $2 }

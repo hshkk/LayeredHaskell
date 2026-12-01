@@ -639,6 +639,18 @@ l =
         "prefix list indexing operator"
         "h = (!!) a b"
         "LHsEqn \"h\" (fromList []) (LHsApp (LHsApp (LHsPre LHsListIndex) (LHsVar \"a\")) (LHsVar \"b\"))"
+    , source
+        "applying function to empty list"
+        "f = g []"
+        "LHsEqn \"f\" (fromList []) (LHsApp (LHsVar \"g\") (LHsList (fromList [])))"
+    , source
+        "applying function to nonempty list"
+        "f = g [x,y,z]"
+        "LHsEqn \"f\" (fromList []) (LHsApp (LHsVar \"g\") (LHsList (fromList [LHsVar \"x\",LHsVar \"y\",LHsVar \"z\"])))"
+    , source
+        "applying function to tuple"
+        "f = g (x,y,z)"
+        "LHsEqn \"f\" (fromList []) (LHsApp (LHsVar \"g\") (LHsTuple (fromList [LHsVar \"x\",LHsVar \"y\",LHsVar \"z\"])))"
     ]
 
 lb :: [Source]
