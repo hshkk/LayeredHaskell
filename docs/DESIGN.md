@@ -31,7 +31,7 @@ Features marked with an asterisk (*) are _hidden_. These features cannot be enab
 
 Layered Haskell will include a REPL (read-eval-print loop), providing an interactive environment in which students can load files and evaluate arbitrary expressions. 
 
-[!NOTE]
+> [!NOTE]
 > The REPL for Layered Haskell will have essentially the same interface as the REPL provided by GHC (the Glasgow Haskell Compiler).
 
 ## Inputs and outputs
@@ -59,5 +59,5 @@ This is a restriction we reasonably impose on students, as they should have no n
 - Should (or _can_) type inference be its own feature?
 - Should (or _can_) strict and lazy evaluation be their own features?
 
-[!NOTE]
+> [!NOTE]
 > Layered Haskell will use eager evaluation by default. This diverges from Haskell, which uses lazy evaluation.

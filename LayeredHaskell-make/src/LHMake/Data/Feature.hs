@@ -124,28 +124,28 @@ type Registry = Map FeatureName Feature
 
 -- | The set of /all/ features.
 --
---   All feature-related modules are expected to begin with @LH.Feature.*@.
---   Otherwise, 'superimposeUpp' will not function as intended.
+--   Features that are 'hidden' are marked with an asterisk (*).
 --
---   ==== __Features__
+--   +------+-----------------------------------+------------------+------------------+
+--   | Name | 'descrip'                         | 'dependsOn'      | 'impliedBy'      |
+--   +======+===================================+==================+==================+
+--   | @E@* | Expressions                       | /none/           | /none/           |
+--   +------+-----------------------------------+------------------+------------------+
+--   | @B@  | Basic types (@Int@ and @Bool@)    | @E@              | /none/           |
+--   +------+-----------------------------------+------------------+------------------+
+--   | @D@  | (Monomorphic) algebraic datatypes | @E@              | /none/           |
+--   +------+-----------------------------------+------------------+------------------+
+--   | @F@  | Functions and patterns            | @B@ or @D@       | /none/           |
+--   +------+-----------------------------------+------------------+------------------+
+--   | @C@* | Case expressions                  | /none/           | @F@ and @D@      |
+--   +------+-----------------------------------+------------------+------------------+
+--   | @L@  | List and tuple syntax             | @F@ and @D@      | /none/           |
+--   +------+-----------------------------------+------------------+------------------+
+--   | @P@  | (Prenex) polymorphism             | @D@              | /none/           |
+--   +------+-----------------------------------+------------------+------------------+
 --
---   Layered Haskell defines the following features.
---   Hidden features are /italicized/.
---
---      [@E@]: /Expressions/.
---             All other features, whether it be directly or indirectly, depends on @E@.
---      [@B@]: Basic types, namely @Int@ and @Bool@.
---             Depends on @E@.
---      [@D@]: (Monomorphic) algebraic datatypes.
---             Depends on @E@.
---      [@F@]: Functions and basic pattern matching.
---             Depends on @B@ or @D@.
---      [@C@]: /Case expressions/.
---             Implied by @F@ and @D@.
---      [@P@]: Prenex polymorphism (with implicit @forall@s).
---             Depends on @D@.
---      [@L@]: List and tuple syntax.
---             Depends on @F@ and @D@.
+--   As mentioned in the description of 'superimposeUpp', 
+--   all feature-related modules are expected to begin with @LH.Feature.*@.
 registry :: Registry
 registry = Map.fromList
     [ ("E", feature "Expressions"
@@ -335,6 +335,7 @@ superimpose = superimposeWith id
 --   always produces another valid one (as 'Dependency' doesn't have negations).
 --
 --   The result of 'superimposeUpp' produces modules with the prefix @LH.Feature.Upp.*@.
+--   Hence, all feature-related modules are expected to begin with @LH.Feature.*@.
 superimposeUpp :: FilePath -> IO ()
 superimposeUpp dir = do
     allLayers <- generateLayers
