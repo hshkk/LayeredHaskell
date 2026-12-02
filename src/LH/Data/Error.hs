@@ -18,9 +18,12 @@ module LH.Data.Error (
     LHsError (..), reportError,
     -- ** Reporting multiple errors
     LHsMaxError (..),
+    -- ** Error codes
+    ErrorCode, LHsHasErrorCode (..), errorCode,
     -- ** Formatting
-    ErrorCode, Label, PossibleFix, 
-    errorCode, possibleFix, reason,
+    Label, 
+    PossibleFix, possibleFix,
+    Reason, reason,
     -- ** Underlining
     underline, underlines,
     -- ** Helper functions for spans
@@ -39,6 +42,9 @@ import qualified Data.Text.Lazy as LazyText
 
 import LH.Data.SrcLoc (LHsPos (..), LHsSpan (..))
 import LH.Text.Pretty ((<+>))
+
+-------------------------------------------------------------------------------
+-- Errors
 
 -- | A type representing an error is obligated to implement two functions: 'renderError' and 'buildError'.
 -- 
@@ -80,6 +86,9 @@ instance LHsError a => LHsError [a] where
             Nothing
       where built = map (buildError file) errs
 
+-------------------------------------------------------------------------------
+-- Errors up to a maximum
+
 -- | A type for representing a number of errors simultaneously, but only up to a maximum.
 newtype LHsMaxError a = LHsMaxError (Int, [a])
 
@@ -107,11 +116,34 @@ andNMoreErrors n = "\n...and" <+> Text.pack (show n) <+> "more" <+> errorPlurali
         errorPluralization 1 = "error"
         errorPluralization _ = "errors"
 
+-------------------------------------------------------------------------------
+-- Error codes
+
+-- | An error code.
+type ErrorCode = Text
+
+-- | A type that can be displayed as an error code.
+class LHsHasErrorCode a where
+    -- | Creates an error code for an error.
+    errorCodeWith   :: a -> ErrorCode
+
 -- | Formats an error code with a prefix.
 errorCode :: Text -- ^ A prefix, typically one or two characters.
           -> Text -- ^ A uniquely assigned error code, typically two integers.
           -> ErrorCode
 errorCode pfx code = "\ESC[1;31m[" <> pfx <> code <> "]\ESC[0m"
+
+-------------------------------------------------------------------------------
+-- Formatting
+
+-- | A label; the text associated with a 'Errata.Types.Pointer'.
+type Label = Text
+
+-- | A possible fix.
+type PossibleFix = Text
+
+-- | A reason.
+type Reason = Text
 
 -- | Formats a possible fix.
 possibleFix :: Text -> PossibleFix
@@ -121,14 +153,8 @@ possibleFix s = "\ESC[34mpossible fix: " <> s <> "\ESC[0m"
 reason :: Text -> PossibleFix
 reason s = "reason: " <> s
 
--- | An error code.
-type ErrorCode = Text
-
--- | A label; the text associated with a 'Errata.Types.Pointer'.
-type Label = Text
-
--- | A possible fix.
-type PossibleFix = Text
+-------------------------------------------------------------------------------
+-- Underlining
 
 -- | Underlines a __single-line__ span alongside a label.
 underline :: FilePath    -- ^ The filepath of the source text.
@@ -162,6 +188,9 @@ underlines file main mainLabel (Just (prev, prevLabel)) =
         Nothing
     where
         toPointer (LHsSpan (LHsPos l c) (LHsPos _ c')) label = (l, c, c', Just label)
+
+-------------------------------------------------------------------------------
+-- Helper functions for spans in error messages
 
 -- | Constructs a span of a given length starting at a given position.
 spanFrom :: LHsPos    -- ^ The starting position of the span.

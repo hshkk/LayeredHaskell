@@ -170,7 +170,7 @@ lexer f = scanToken >>= f
 parseProgram :: Text -> Either LHsTextError (Seq (L LHsDecl))
 parseProgram = runLHsParser (beginProgram >> program)
 
--- | Parses a program partially, producing just the prefix of syntactically correct declarations ('LHsDecl').
+-- | Parses a partial program, producing a prefix of syntactically correct declarations ('LHsDecl').
 parsePartialProgram :: Text -> Seq (L LHsDecl)
 parsePartialProgram src =
     case parseProgram src of

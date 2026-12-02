@@ -77,27 +77,36 @@ data LHsTextError
         --   The second argument is an (optional) label and the third argument is an (optional) possible fix.
     deriving (Eq, Show)
 
--- | The error code prefix for text-related errors.
+-- | The error code prefix for text-related errors is @T@.
 errorCodePrefix :: Text
 errorCodePrefix = "T"
 
--- | Creates an error code for text-related errors.
---
---   Lexical errors (00-09)
---       T00: Generic lexical error
---       T01: Unclosed comment
---   Parse errors   (10-19)
---       T10: Generic syntax error
---       T11: Syntax error at a virtual token
---   Layer errors    (90-99)
---       T99: Layer-specific syntax error (unavailable keywords, operators, ...)
-errorCodeWith :: LHsTextError -> ErrorCode
-errorCodeWith (LexicalError _ _)  = errorCode errorCodePrefix "00"
-errorCodeWith (UnclosedComment _) = errorCode errorCodePrefix "01"
-errorCodeWith (ParseError _ bad _ _)
-    | isVirtual  bad = errorCode errorCodePrefix "11"
-    | otherwise      = errorCode errorCodePrefix "10"
-errorCodeWith (LayerError _ _ _) = errorCode errorCodePrefix "99"
+-- | +-------------------------------------------------------------+
+--   | Text-related error codes                                    |
+--   +=============================================================+
+--   | __Lexical errors (@T00@-@T09@)__                            |
+--   +-------------------------------+-----------------------------+
+--   | @T00@                         | Generic lexical error       |
+--   +-------------------------------+-----------------------------+
+--   | @T01@                         | Unclosed comment            |
+--   +-------------------------------+-----------------------------+
+--   | __Parse errors (@T10@-@T19@)__                              |
+--   +-------------------------------+-----------------------------+
+--   | @T10@                         | Generic syntax error        |
+--   +-------------------------------+-----------------------------+
+--   | @T11@                         | Indentation error           |
+--   +-------------------------------+-----------------------------+
+--   | __Layer-specific errors (@T90@-@T99@)__                     |
+--   +-------------------------------+-----------------------------+
+--   | @T99@                         | Layer-specific syntax error |
+--   +-------------------------------+-----------------------------+
+instance LHsHasErrorCode LHsTextError where
+    errorCodeWith (LexicalError _ _)  = errorCode errorCodePrefix "00"
+    errorCodeWith (UnclosedComment _) = errorCode errorCodePrefix "01"
+    errorCodeWith (ParseError _ bad _ _)
+        | isVirtual  bad = errorCode errorCodePrefix "11"
+        | otherwise      = errorCode errorCodePrefix "10"
+    errorCodeWith (LayerError _ _ _) = errorCode errorCodePrefix "99"
 
 -- | Finds a previous place in the source worth pointing at.
 --
