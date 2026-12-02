@@ -100,7 +100,7 @@ errorCodeWith (ParseError _ bad _ _)
 errorCodeWith (LayerError _ _ _) = errorCode errorCodePrefix "99"
 
 -- | Finds a previous place in the source worth pointing at.
---   
+--
 --       [Brackets]:       If there is an unclosed bracket, 'prevLabel' will point to the bracket that opened it.
 --       [Virtual tokens]: If the unexpected token is virtual and 'LH.Text.Parser.Monad.stNVirt' is not 'Nothing', 
 --                         then 'prevLabel' points to 'LH.Text.Parser.Monad.stNVirt' and states @"this definition is incomplete from here"@.
@@ -207,12 +207,13 @@ layerReason _ _ = (Nothing, Nothing)
 -- | Searches a declaration for the source of a 'LayerError' beginning at the given position.
 declReason :: LHsPos -> L Upp.LHsDecl -> Maybe Label
 declReason pos (L _ d) = case d of
-    Upp.LHsEqn _ ps e    -> firstAt pos ps "patterns are not enabled" <|> exprReason pos e
-    Upp.LHsSig _ t       -> typeReason pos t
+    Upp.LHsEqn  _ ps  e  -> firstAt pos ps "patterns are not enabled" <|> exprReason pos e
+    Upp.LHsSig  _ t      -> typeReason pos t
     Upp.LHsType _ tvs t  -> firstAt pos tvs "type parameters are not enabled" <|> typeReason pos t
     -- We don't have a feature for constructor fields, so we only need to search through the types.
     Upp.LHsData _ tvs cs ->
-        firstAt pos tvs "type parameters are not enabled" <|> asum (fmap (\(_, fs) -> asum (fmap (typeReason pos) fs)) cs)
+            firstAt pos tvs "type parameters are not enabled" 
+        <|> asum (fmap (\(_, fs) -> asum (fmap (typeReason pos) fs)) cs)
 
 -- | Searches an expression for the source of a 'LayerError' beginning at the given position.
 --
@@ -236,7 +237,7 @@ exprReason pos (L (LHsSpan s _) e) = case e of
 -- | Searches a type for the source of a 'LayerError' beginning at the given position.
 typeReason :: LHsPos -> L Upp.LHsType -> Maybe Label
 typeReason pos (L (LHsSpan s _) t) = case t of
-    Upp.LHsTyVar _ 
+    Upp.LHsTyVar _
         | s == pos    -> Just "type variables are not enabled"
     Upp.LHsTyList x
         | s == pos    -> Just "list types are not enabled"
@@ -244,15 +245,27 @@ typeReason pos (L (LHsSpan s _) t) = case t of
     Upp.LHsTyTuple xs -> 
         between pos xs "tuple types are not enabled" <|> asum (fmap (typeReason pos) xs)
     Upp.LHsTyFn a b   -> typeReason pos a <|> typeReason pos b
-    Upp.LHsTyCon _ as -> 
-        firstAt pos as "type constructors with arguments are not enabled" <|> asum (fmap (typeReason pos) as)
+    Upp.LHsTyCon _ as ->
+        let firstAtTyCon =
+                firstAtWith $ \x -> case x of
+                    Upp.LHsTyVar _ -> "type variables are not enabled"
+                    _              -> "type arguments are not enabled"
+        in firstAtTyCon pos as <|> asum (fmap (typeReason pos) as)
     _ -> Nothing
 
 -- | Produces a label if the first item in a 'Seq'uence begins at the given position.
 firstAt :: LHsPos -> Seq (L a) -> Label -> Maybe Label
-firstAt pos (L (LHsSpan s _) _ :<| _) msg 
-    | s == pos = Just msg
-firstAt _ _ _  = Nothing
+firstAt pos xs msg = firstAtWith (const msg) pos xs
+
+-- | Selects a label if the first item in a 'Seq'uence begins at the given position.
+firstAtWith
+    :: (a -> Label) -- ^ A function selecting a label based on the first item's value.
+    -> LHsPos       -- ^ The position at which the first item must begin.
+    -> Seq (L a)    -- ^ A sequence whose first item is inspected.
+    -> Maybe Label
+firstAtWith labelAt pos (L (LHsSpan s _) arg :<| _)
+    | s == pos  = Just (labelAt arg)
+firstAtWith _ _ _ = Nothing
 
 -- | Produces a label if the given position lies between the first and second items in a 'Seq'uence.
 --
