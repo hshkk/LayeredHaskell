@@ -125,13 +125,35 @@ instance LHsError LHsTextError where
         errataSimple
             (Just $ errorCodeWith err <+> "Unexpected" <+> quotes bad)
             (underline file (spanFrom pos (Text.length bad)) "not sure how to interpret this symbol")
-            unicodeHint
+            lexicalHint
             where
-                unicodeHint
+                lexicalHint
                     | Text.any (not . isAscii) bad =
-                        Just $ possibleFix $ 
-                            "use only ASCII characters in program text\n"
+                        Just $ possibleFix "use only ASCII characters in program text\n"
                             <> reason "outside of comments, Layered Haskell does not support Unicode symbols"
+                    | bad == "!=" = 
+                        Just $ possibleFix ("maybe you meant" <+> quotes "/=" <> "?\n")
+                            <> reason ("Layered Haskell uses" <+> quotes "/=" <+> "for inequality, not" <+> quotes "!=")
+                    | bad == "\\=" = 
+                        Just $ possibleFix ("maybe you meant" <+> quotes "/=" <> "?\n")
+                            <> reason ("Layered Haskell uses" <+> quotes "/=" <+> "for inequality, not" <+> quotes "\\=")
+                    | bad == "=>" = 
+                        Just $ possibleFix ("maybe you meant" <+> quotes "->" <> "?")
+                    | bad == "{" = 
+                        Just $ reason "Layered Haskell doesn't use braces"
+                    | bad == "}" = 
+                        Just $ reason "Layered Haskell doesn't use braces"
+                    | bad == ";" = 
+                        Just $ reason "Layered Haskell doesn't use semicolons"
+                    | bad == "\"" = 
+                        Just $ possibleFix "remove all double quotes\n"
+                            <> reason "Layered Haskell does not support string literals"
+                    | bad == "\'" = 
+                        Just $ possibleFix "use single quotes only as part of a variable or constructor name\n"
+                            <> reason "Layered Haskell does not support character literals"
+                    | bad == "&" = 
+                        Just $ possibleFix ("maybe you meant" <+> quotes "&&" <> "?\n")
+                            <> reason ("Layered Haskell uses" <+> quotes "&&" <+> "for logical AND, not" <+> quotes "&")
                     | otherwise = Nothing
     buildError file err@(UnclosedComment pos) =
         errataSimple
