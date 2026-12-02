@@ -16,16 +16,18 @@ This module provides a parser for Layered Haskell programs with E enabled.
 {-# OPTIONS_HADDOCK hide #-}
 module LH.Feature.Parser (
     -- * Parsing
-    parseProgram
+    parseProgram, parsePartialProgram
     ) where
 
 import Control.Monad.Except (throwError)
 import Control.Monad.State.Strict (get)
 
+import Data.Char     (isSpace)
 import Data.Sequence (Seq, (|>), (<|))
 import Data.Text     (Text)
 
 import qualified Data.Sequence as Seq
+import qualified Data.Text     as Text
 
 import LH.Data.Error          (Label)
 import LH.Data.SrcLoc
@@ -167,6 +169,32 @@ lexer f = scanToken >>= f
 -- | Parses a program, producing a sequence of declarations ('LHsDecl').
 parseProgram :: Text -> Either LHsTextError (Seq (L LHsDecl))
 parseProgram = runLHsParser (beginProgram >> program)
+
+-- | Parses a program partially, producing just the prefix of syntactically correct declarations ('LHsDecl').
+parsePartialProgram :: Text -> Seq (L LHsDecl)
+parsePartialProgram src =
+    case parseProgram src of
+        -- If the parser succeeds, we can produce the program in its entirety.
+        Right decls -> decls
+        -- If the parser emits a syntax error, we can pick out the troublesome line and remove everything after it.
+        Left (ParseError (LHsSpan (LHsPos l _) _) _ _ _) ->
+            let lns = Text.lines src
+                -- The line where the erroneous declaration begins.
+                -- We'll drop everything that follows it.
+                rmv = last (0 : [ i | (i, ln) <- zip [0..] (take l lns)
+                                    , not (Text.null ln)
+                                    , not (isSpace (Text.head ln)) ])
+            in if rmv == 0 then Seq.empty else parsePartialProgram (Text.unlines (take rmv lns))
+            -- We perform a recursive call in case removing lines leads to another parse error.
+            -- This would happen in a case like the following.
+            --
+            -- > g = let x = y
+            -- > in x
+            --
+            -- rmv would drop `in x', but the remaining portion of `g' is syntactically incorrect.
+            -- So, we invoke parsePartialProgram again to drop the definition of `g' as well!
+        -- Otherwise, we produce the empty sequence.
+        Left _ -> Seq.empty
 
 -- | Reports a token that the parser didn't expect.
 parseError :: LHsLexeme -> HappyExpList -> LHsParser a

@@ -14,7 +14,7 @@ This module provides a parser for Layered Haskell programs with B enabled.
 -}
 module LH.Feature.Parser (
     -- * Parsing
-    parseProgram
+    parseProgram, parsePartialProgram
     ) where
 }
 
