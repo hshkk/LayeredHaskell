@@ -23,12 +23,14 @@ import Control.Monad.Except (throwError)
 import Control.Monad.State.Strict (get)
 
 import Data.Char     (isSpace)
+import Data.Maybe    (fromMaybe)
 import Data.Sequence (Seq, (|>), (<|))
 import Data.Text     (Text)
 
 import qualified Data.Sequence as Seq
 import qualified Data.Text     as Text
 
+import LH.Control.Partial
 import LH.Data.Error          (Label)
 import LH.Data.SrcLoc
 import LH.Feature.AbsSyn
@@ -36,6 +38,7 @@ import LH.Text.Lexer
 import LH.Text.Parser.Error   (LHsTextError(ParseError, PossibleEq), prevLabel)
 import LH.Text.Parser.ExpList (HappyExpList, toPhrases)
 import LH.Text.Parser.Monad
+import LH.Text.Parser.Partial
 import LH.Text.Pretty         ((<+>), quotes)
 import LH.Text.Token
 }
@@ -162,39 +165,16 @@ TyAtom :: { L LHsType }
     : '(' Type ')'             { L ($1 >< $3) (un $2) }
 
 {
--- | Gives the parser the next token. 
-lexer :: (LHsLexeme -> LHsParser a) -> LHsParser a
-lexer f = scanToken >>= f
-
 -- | Parses a program, producing a sequence of declarations ('LHsDecl').
-parseProgram :: Text -> Either LHsTextError (Seq (L LHsDecl))
-parseProgram = runLHsParser (beginProgram >> program)
+programPartial :: Text -> Partial LHsTextError (Seq (L LHsDecl))
+programPartial = parsePartial (beginProgram >> program)
 
--- | Parses a partial program, producing a prefix of syntactically correct declarations ('LHsDecl').
+parseProgram :: Text -> Either LHsTextError (Seq (L LHsDecl))
+parseProgram = toEither . programPartial
+
+-- | Same name and type as before, now with the longest token prefix instead of line trimming.
 parsePartialProgram :: Text -> Seq (L LHsDecl)
-parsePartialProgram src =
-    case parseProgram src of
-        -- If the parser succeeds, we can produce the program in its entirety.
-        Right decls -> decls
-        -- If the parser emits a syntax error, we can pick out the troublesome line and remove everything after it.
-        Left (ParseError (LHsSpan (LHsPos l _) _) _ _ _) ->
-            let lns = Text.lines src
-                -- The line where the erroneous declaration begins.
-                -- We'll drop everything that follows it.
-                rmv = last (0 : [ i | (i, ln) <- zip [0..] (take l lns)
-                                    , not (Text.null ln)
-                                    , not (isSpace (Text.head ln)) ])
-            in if rmv == 0 then Seq.empty else parsePartialProgram (Text.unlines (take rmv lns))
-            -- We perform a recursive call in case removing lines leads to another parse error.
-            -- This would happen in a case like the following.
-            --
-            -- > g = let x = y
-            -- > in x
-            --
-            -- rmv would drop `in x', but the remaining portion of `g' is syntactically incorrect.
-            -- So, we invoke parsePartialProgram again to drop the definition of `g' as well!
-        -- Otherwise, we produce the empty sequence.
-        Left _ -> Seq.empty
+parsePartialProgram = fromMaybe Seq.empty . prefixOf . programPartial
 
 -- | Reports a token that the parser didn't expect.
 parseError :: LHsLexeme -> HappyExpList -> LHsParser a
@@ -205,8 +185,8 @@ parseError (LHsLexeme sp tok) exs = do
     -- If the unexpected token is an equals, and '==' is possible as an alternative, 
     -- we emit PossibleEq instead of ParseError.
     if tok == LHsTkEq && "'=='" `elem` exs
-    then throwError (PossibleEq sp (toPhrases tok exs))
-    else throwError (ParseError sp tok (prevLabel tok brs nv) (toPhrases tok exs))
+    then failOrStop (PossibleEq sp (toPhrases tok exs))
+    else failOrStop (ParseError sp tok (prevLabel tok brs nv) (toPhrases tok exs))
 
 -- | Parses an identifier.
 ident :: LHsLexeme -> Id

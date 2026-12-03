@@ -75,6 +75,7 @@ library
 
     -- Modules exported by the library.
     exposed-modules:
+        LH.Control.Partial
         LH.Data.Error
         LH.Data.SrcLoc
         LH.Feature.AbsSyn
@@ -87,6 +88,7 @@ library
         LH.Text.Parser.Error
         LH.Text.Parser.ExpList
         LH.Text.Parser.Monad
+        LH.Text.Parser.Partial
         LH.Text.Pretty
         LH.Text.Token
         LH.Text.Token.Read

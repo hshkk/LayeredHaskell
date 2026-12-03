@@ -77,6 +77,7 @@ data LHsTextError
         --   __Therefore, the first argument to 'LayerError' will always be a 'ParseError'.__
         --
         --   The second argument is an (optional) label and the third argument is an (optional) possible fix.
+    | PartialStop !Text
     deriving (Eq, Show)
 
 -- | The error code prefix for text-related errors is @T@.
