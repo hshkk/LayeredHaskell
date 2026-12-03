@@ -1,5 +1,5 @@
 {- |
-Module      : LH.Data.Error
+Module      : LH.Control.Partial
 Description : Partial execution of language phases.
 Copyright   : (c) Hangil Kim, 2026
                   Leonidas Sallos, 2026

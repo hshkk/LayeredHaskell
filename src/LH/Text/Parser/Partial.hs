@@ -1,3 +1,16 @@
+{- |
+Module      : LH.Text.Parser.Partial
+Description : Partial parsing.
+Copyright   : (c) Hangil Kim, 2026
+                  Leonidas Sallos, 2026
+                  Oscar Abelanet, 2026
+                  Kairon Johnson, 2026
+License     : MIT
+Maintainer  : kimhang@oregonstate.edu
+Stability   : experimental
+
+This module provides facilities for parsing a maximal prefix of the input, à la Happy's @%partial@ directive.
+-}
 module LH.Text.Parser.Partial (
     lexer, parsePartial, failOrStop
     ) where

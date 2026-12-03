@@ -172,7 +172,7 @@ programPartial = parsePartial (beginProgram >> program)
 parseProgram :: Text -> Either LHsTextError (Seq (L LHsDecl))
 parseProgram = toEither . programPartial
 
--- | Same name and type as before, now with the longest token prefix instead of line trimming.
+-- | Parses a partial program, producing a prefix of syntactically correct declarations ('LHsDecl').
 parsePartialProgram :: Text -> Seq (L LHsDecl)
 parsePartialProgram = fromMaybe Seq.empty . prefixOf . programPartial
 
