@@ -160,7 +160,6 @@ isKeyword _         = False
 
 -- | Is a given token an operator?
 isOperator :: LHsToken -> Bool
-isOperator LHsTkArrow    = True
 isOperator LHsTkPlus     = True
 isOperator LHsTkMinus    = True
 isOperator LHsTkTimes    = True

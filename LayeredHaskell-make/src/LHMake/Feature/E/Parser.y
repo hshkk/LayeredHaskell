@@ -33,7 +33,7 @@ import LH.Data.Error          (Label)
 import LH.Data.SrcLoc
 import LH.Feature.AbsSyn
 import LH.Text.Lexer
-import LH.Text.Parser.Error   (LHsTextError(ParseError), prevLabel)
+import LH.Text.Parser.Error   (LHsTextError(ParseError, PossibleEq), prevLabel)
 import LH.Text.Parser.ExpList (HappyExpList, toPhrases)
 import LH.Text.Parser.Monad
 import LH.Text.Pretty         ((<+>), quotes)
@@ -202,7 +202,11 @@ parseError (LHsLexeme sp tok) exs = do
     st <- get
     let brs = stBrack st
     let nv  = stNVirt st
-    throwError (ParseError sp tok (prevLabel tok brs nv) (toPhrases tok exs))
+    -- If the unexpected token is an equals, and '==' is possible as an alternative, 
+    -- we emit PossibleEq instead of ParseError.
+    if tok == LHsTkEq && "'=='" `elem` exs
+    then throwError (PossibleEq sp (toPhrases tok exs))
+    else throwError (ParseError sp tok (prevLabel tok brs nv) (toPhrases tok exs))
 
 -- | Parses an identifier.
 ident :: LHsLexeme -> Id

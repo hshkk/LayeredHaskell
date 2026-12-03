@@ -67,6 +67,8 @@ data LHsTextError
         --   The first argument indicates where an unexpected token (the second argument) starts and ends in the source.
         --   The (optional) third argument is a previous place in the source alongside a label (see 'prevLabel').
         --   The fourth argument is a list of phrases indicating what was expected to come next (see 'LH.Text.Parser.ExpList.toPhrases').
+    | PossibleEq      !LHsSpan !ExpList
+        -- ^ A parse error related to a possible incorrect usage of @'='@ emitted by Happy.
     | LayerError      LHsTextError !(Maybe Label) !(Maybe PossibleFix)
         -- ^ A parse error emitted /outside/ of Happy.
         --
@@ -96,6 +98,8 @@ errorCodePrefix = "T"
 --   +-------------------------------+-----------------------------+
 --   | @T11@                         | Indentation error           |
 --   +-------------------------------+-----------------------------+
+--   | @T12@                         | Possible incorrect @'=='@   |
+--   +-------------------------------+-----------------------------+
 --   | __Layer-specific errors (@T90@-@T99@)__                     |
 --   +-------------------------------+-----------------------------+
 --   | @T99@                         | Layer-specific syntax error |
@@ -106,6 +110,7 @@ instance LHsHasErrorCode LHsTextError where
     errorCodeWith (ParseError _ bad _ _)
         | isVirtual  bad = errorCode errorCodePrefix "11"
         | otherwise      = errorCode errorCodePrefix "10"
+    errorCodeWith (PossibleEq _ _)   = errorCode errorCodePrefix "12"
     errorCodeWith (LayerError _ _ _) = errorCode errorCodePrefix "99"
 
 -- | Finds a previous place in the source worth pointing at.
@@ -190,6 +195,16 @@ instance LHsError LHsTextError where
             -- The body for the error here is just the expected list if the label wasn't able to show it.
             body  | isVirtual bad && not (null exs) = Just exl
                   | otherwise                       = Nothing
+    buildError file err@(PossibleEq sp exs) =
+        errataSimple
+            (Just $ errorCodeWith err <+> "Syntax error")
+            (underline file sp exl)
+            possibleEqHint
+        where
+            exl = "expected" <+> Text.intercalate " or " exs
+            possibleEqHint = 
+                Just $ possibleFix ("maybe you meant" <+> quotes "==" <> "?\n")
+                    <> reason ("Layered Haskell uses" <+> quotes "==" <+> "for equality, not" <+> quotes "=")
     buildError file err@(LayerError (ParseError sp _ _ _) label fix) =
         errataSimple
             (Just $ errorCodeWith err <+> "Layer-specific syntax error")
@@ -214,17 +229,17 @@ layerReason (ParseError (LHsSpan start _) bad _ _) decls
     | Just why <- explain =
         ( Just ("the use of" <+> qbad <+> "is not enabled")
         , Just (possibleFix (rmv <> "\n") <> reason (qbad <+> why)) )
-    | isKeyword  bad = (Just ("keyword"  <+> qbad <+> "is not enabled"), Just (possibleFix rmv))
-    | isOperator bad = (Just ("operator" <+> qbad <+> "is not enabled"), Just (possibleFix rmv))
+    | isKeyword  bad   = (Just ("keyword"  <+> qbad <+> "is not enabled"), Just (possibleFix rmv))
+    | isOperator bad
+    , Nothing <- label = (Just ("operator" <+> qbad <+> "is not enabled"), Just (possibleFix rmv))
     -- Otherwise, we search the rest of the AST to figure out what went wrong.
-    | otherwise      = 
-        let label = asum (fmap (declReason start) decls) in
-        (label, possibleFix "remove that or switch to a layer enabling it" <$ label)
+    | otherwise        = (label, possibleFix "remove that or switch to a layer enabling it" <$ label)
         -- Note that (<$) is just a shortcut for the following.
         -- case label of
         --     Just _  -> Just (possibleFix ...)
         --     Nothing -> Nothing
     where
+        label = asum (fmap (declReason start) decls)
         qbad = quotes (pprToken bad)
         rmv  = "remove all instances of" <+> qbad <+> "or switch to a layer enabling it"
         -- Explains tokens whose purpose might not be obvious to students.
@@ -247,12 +262,8 @@ declReason pos (L _ d) = case d of
         <|> asum (fmap (\(_, fs) -> asum (fmap (typeReason pos) fs)) cs)
 
 -- | Searches an expression for the source of a 'LayerError' beginning at the given position.
---
---   Lambdas and case expressions aren't searched, since every layer enabling them also enables patterns.
---   If there is a 'LayerError' at a lambda or a case expression, then the keyword (@\\@ or @case@) would be the 
---   place of the error per the definition of @F@ (or @F@ and @D@, in the case of @case@), so there isn't a need to check them further.
 exprReason :: LHsPos -> L Upp.LHsExpr -> Maybe Label
-exprReason pos (L (LHsSpan s _) e) = case e of
+exprReason pos (L (LHsSpan s n) e) = case e of
     Upp.LHsInt _ | s == pos -> Just "integer literals are not enabled"
     Upp.LHsList xs
         | s == pos  -> Just "lists are not enabled"
@@ -260,9 +271,17 @@ exprReason pos (L (LHsSpan s _) e) = case e of
     Upp.LHsTuple xs  -> between pos xs "tuples are not enabled" <|> asum (fmap (exprReason pos) xs)
     Upp.LHsLet ds b  -> asum (fmap (declReason pos) ds) <|> exprReason pos b
     Upp.LHsApp f x   -> exprReason pos f <|> exprReason pos x
+    Upp.LHsPre _ | s <= pos && pos <= n -> 
+        -- TODO: This isn't optimal, but I don't think it's possible to differentiate
+        --       between disabled prefix operators and a disabled binary operator in this context.
+        --       The issue is that the position pointed to is the binary operator itself (via the Bin nonterminal),
+        --       and not the beginning of '(' Bin ')'.
+        Just "prefix operators are not enabled, or this operator is not enabled"
     Upp.LHsBin _ l r -> exprReason pos l <|> exprReason pos r
     Upp.LHsNeg x     -> exprReason pos x
     Upp.LHsIf c t f  -> exprReason pos c <|> exprReason pos t <|> exprReason pos f
+    Upp.LHsLam _ b   -> exprReason pos b
+    Upp.LHsCase f as -> exprReason pos f <|> asum (fmap (exprReason pos . snd) as)
     _            -> Nothing
 
 -- | Searches a type for the source of a 'LayerError' beginning at the given position.
