@@ -21,7 +21,7 @@ import Data.Text (Text)
 
 -- | Adds quotes around a 'Text' value.
 quotes :: Text -> Text
-quotes s = "`" <> s <> "'"
+quotes s = "'" <> s <> "'"
 
 infixr 6 <+>
 
