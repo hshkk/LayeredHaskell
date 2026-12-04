@@ -9,8 +9,7 @@ License     : MIT
 Maintainer  : kimhang@oregonstate.edu
 Stability   : experimental
 
-This module provides definitions for language features and operations on them,
-such as superimposition and combination generation.
+This module provides definitions for language features and operations on them.
 It also provides a number of definitions supporting the specification of dependencies between features.
 -}
 module LHMake.Data.Feature (
@@ -331,14 +330,37 @@ superimpose = superimposeWith id
 --   which is a layer maximal in the sense that it ends up enabling 
 --   the most features in total.
 --
---   The maximal layer is always unique, since combining two valid layers
---   always produces another valid one (as 'Dependency' doesn't have negations).
---
 --   The result of 'superimposeUpp' produces modules with the prefix @LH.Feature.Upp.*@.
 --   Hence, all feature-related modules are expected to begin with @LH.Feature.*@.
+--
+--   ====__A proof that the maximal layer exists and is unique__
+--  
+--   Let \(\mathcal{R}=\{f_1,\ldots,f_n\}\) be a 'Registry' of features.
+--   A /layer/ \(\mathcal{L}\) is a subset of \(\mathcal{R}\), precisely, \(\mathcal{L}\subseteq\mathcal{R}\).
+--   
+--   We can describe membership in \(\mathcal{L}\) as a map \(\psi:\mathcal{R}\to\{0,1\}\).
+--   \[\psi(f)=\begin{cases}0&\text{if }f\notin\mathcal{L}\\1&\text{if }f\in\mathcal{L}\end{cases}\]
+--   For each feature \(f\), we have two /positive/ Boolean formulas \(D_f\) and \(I_f\) representing 'dependsOn' and 'impliedBy', respectively.
+--   (By positive, we mean Boolean formulas that involve only variables, constants, conjunction, and disjunction.)
+--   Each feature then is accompanied by two constraints.
+--   \[\psi(f)\implies{D_f}\qquad\qquad{I_f}\implies\psi(f)\]
+--   A layer is termed /valid/ if all dependency and implication constraints are satisfied. (Note that 'resolve'\'s role is to always produce a valid layer.)
+--
+--   Consider the layer \(\mathcal{L}_\text{max}=\mathcal{R}\), which is the layer enabling every feature in \(\mathcal{R}\).
+--   Since \(D_f\) and \(I_f\) are always positive Boolean formulas, every constraint in \(\mathcal{L}_\text{max}\) is satisfied when every feature is enabled, which is indeed the case.
+--   Therefore, \(\mathcal{R}\) (by definition of \(\mathcal{L}_\text{max}\)) is itself a valid layer.
+--   Furthermore, since every possible layer \(\mathcal{L}\) satisfies \(\mathcal{L}\subseteq\mathcal{R}\), it follows that
+--   \(\mathcal{R}\) contains every valid layer and is therefore the unique maximal valid layer. \(\square\)
+--
+--   What this means for the implementation is that 'registry' is itself the uppermost layer. Very cool!
 superimposeUpp :: FilePath -> IO ()
 superimposeUpp dir = do
     allLayers <- generateLayers
+    -- The registry is the uppermost layer, which follows from the proof above!
+    -- The additional computation here is just to elide any implications...
+    --
+    -- The following definition of maximal would also suffice if we wanted to accept the potentially longer output.
+    -- let maximal = Map.keys (Map.filter (not . hidden) registry)
     let total   = Set.size . select registry . Set.fromList
         maximal = case sortOn (negate . total) allLayers of
             (most:_) -> most
@@ -476,7 +498,7 @@ generateLayers =
 -------------------------------------------------------------------------------
 -- Dependencies
 
--- | A dependency is expressed as a Boolean formula of feature names.
+-- | A dependency is expressed as a (positive) Boolean formula of feature names.
 data Dependency
     = None                -- ^ A dependency that can always be satisfied.
     | Has FeatureName     -- ^ A dependency on a single feature.
