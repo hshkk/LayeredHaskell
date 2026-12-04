@@ -9,21 +9,20 @@ License     : MIT
 Maintainer  : kimhang@oregonstate.edu
 Stability   : experimental
 
-This module provides definitions for language features and operations on them,
-such as superimposition and combination generation.
+This module provides definitions for language features and operations on them.
 It also provides a number of definitions supporting the specification of dependencies between features.
 -}
 module LHMake.Data.Feature (
     -- * Features
     FeatureName, ModuleName, Feature (..), feature,
     -- ** Registries
-    Registry, registry,
+    Registry, registry, resolve,
     -- ** Superimposing features
-    FeatureSet, resolve, superimpose,
+    Layer, Layer', superimpose, superimposeUpp,
     -- ** Listing features
     list, listAll, listDeps,
-    -- ** Listing feature combinations
-    combos, generate, generateCombos,
+    -- ** Listing layers
+    layers, generate, generateLayers,
     -- * Dependencies
     Dependency (..),
     -- ** Convenient synonyms
@@ -35,13 +34,13 @@ module LHMake.Data.Feature (
 import Control.Monad    (forM, forM_, unless, when)
 import Data.Bifunctor   (first)
 import Data.Functor     (void)
-import Data.List        (intercalate)
+import Data.List        (intercalate, sortOn)
 import Data.Map         (Map)
 import Data.Maybe       (maybeToList)
 import Data.Set         (Set)
 import System.Directory (createDirectoryIfMissing, doesFileExist)
 import System.Exit      (die)
-import System.FilePath  (takeDirectory, (</>), (<.>))
+import System.FilePath  (pathSeparator, takeDirectory, (</>), (<.>))
 import System.IO        (readFile')
 
 import Happy.Frontend   (parseYFileContents)
@@ -51,11 +50,12 @@ import qualified Language.Haskell.Exts as H
 import qualified Data.Graph as Graph
 import qualified Data.Map   as Map
 import qualified Data.Set   as Set
+import qualified Data.Text  as Text
 
 import LHMake.Control.Superimposition ((-->), parseMode)
 import LHMake.Data.Error              (LHsMakeError)
 import LHMake.Text.Happy.Pretty       (pprHappy)
-import LHMake.Text.Label              (infoLabel, errLabel)
+import LHMake.Text.Label              (infoLabel, hintLabel, warnLabel, errLabel)
 
 -------------------------------------------------------------------------------
 -- Features
@@ -66,7 +66,7 @@ type FeatureName = String
 -- | The name of a Haskell module or Happy grammar (which itself denotes a Haskell module).
 type ModuleName = String
 
--- | A language feature \(f\) is represented using four components: the files holding its Haskell modules,
+-- | A language feature \(f\) is represented using four primary components: a set of Haskell source files,
 --   at most one Happy grammar file, and two nested sets of feature names that represent what \(f\) depends on,
 --   and in what cases \(f\) is automatically enabled.
 --
@@ -76,7 +76,11 @@ type ModuleName = String
 --      ['dependsOn']: ...denotes /all/ conditions holding.
 --      ['impliedBy']: ...denotes /some/ condition holding.
 --
---   See 'feature'.
+--   The two remaining components are a description of \(f\) ('descrip') and whether
+--   \(f\) can be enabled manually ('hidden').
+--
+--   'feature' is a smart constructor for 'Feature' values that might be more preferable for use, as it uses
+--   a helper datatype 'Dependency' to more idiomatically express dependencies and implications.
 data Feature = Feature
     { descrip   :: String                  -- ^ A short description of \(f\).
     , modules   :: [FilePath]              -- ^ Haskell source files.
@@ -91,14 +95,14 @@ data Feature = Feature
         --   @{{A}, {B, C}}@ means @A@ or (@B@ and @C@). See 'dnf'.
     , hidden    :: Bool
         -- ^ If 'True', \(f\) may only be enabled automatically.
+        --   
+        --   'hidden' prevents features that might produce partial or invalid files from being enabled at will.
     }
 
 -- | Builds a 'Feature' \(f\) specified in terms of values of type 'Dependency'.
 --   The two 'Dependency' arguments are automatically converted into the respective normal forms. See 'cnf' and 'dnf'.
 --   
---   The filepaths 'feature' expects should be written relative to @LayeredHaskell-make\/src\/LH\/Feature\/@.
---
---   Note that since 'feature' takes 'Dependency' arguments, it's easier to construct features using this over the original constructor 'Feature'.
+--   The filepaths 'feature' expects are relative to @LayeredHaskell-make\/src\/LH\/Feature\/@.
 feature
     :: String            -- ^ A short description of \(f\). See 'descrip'.
     -> [FilePath]        -- ^ Haskell source files (specified /relatively/, e.g. @E/AbsSyn.hs@). See 'modules'.
@@ -119,25 +123,28 @@ type Registry = Map FeatureName Feature
 
 -- | The set of /all/ features.
 --
---   ==== __Features__
+--   Features that are 'hidden' are marked with an asterisk (*).
 --
---   Layered Haskell defines the following features.
---   Hidden features are /italicized/.
+--   +------+-----------------------------------+------------------+------------------+
+--   | Name | 'descrip'                         | 'dependsOn'      | 'impliedBy'      |
+--   +======+===================================+==================+==================+
+--   | @E@* | Expressions                       | /none/           | /none/           |
+--   +------+-----------------------------------+------------------+------------------+
+--   | @B@  | Basic types (@Int@ and @Bool@)    | @E@              | /none/           |
+--   +------+-----------------------------------+------------------+------------------+
+--   | @D@  | (Monomorphic) algebraic datatypes | @E@              | /none/           |
+--   +------+-----------------------------------+------------------+------------------+
+--   | @F@  | Functions and patterns            | @B@ or @D@       | /none/           |
+--   +------+-----------------------------------+------------------+------------------+
+--   | @C@* | Case expressions                  | /none/           | @F@ and @D@      |
+--   +------+-----------------------------------+------------------+------------------+
+--   | @L@  | List and tuple syntax             | @F@ and @D@      | /none/           |
+--   +------+-----------------------------------+------------------+------------------+
+--   | @P@  | (Prenex) polymorphism             | @D@              | /none/           |
+--   +------+-----------------------------------+------------------+------------------+
 --
---      [@E@]: /Expressions/.
---             All other features, whether it be directly or indirectly, depends on @E@.
---      [@B@]: Basic types, namely @Int@ and @Bool@.
---             Depends on @E@.
---      [@D@]: (Monomorphic) algebraic datatypes.
---             Depends on @E@.
---      [@F@]: Functions and basic pattern matching.
---             Depends on @B@ or @D@.
---      [@C@]: /Case expressions/.
---             Implied by @F@ and @D@.
---      [@P@]: Prenex polymorphism (with implicit @forall@s).
---             Depends on @D@.
---      [@L@]: List and tuple syntax.
---             Depends on @F@ and @D@.
+--   As mentioned in the description of 'superimposeUpp', 
+--   all feature-related modules are expected to begin with @LH.Feature.*@.
 registry :: Registry
 registry = Map.fromList
     [ ("E", feature "Expressions"
@@ -187,11 +194,15 @@ registry = Map.fromList
 -------------------------------------------------------------------------------
 -- Merging features
 
--- | A feature set is a set of features, which we simply identify by their names.
-type FeatureSet = Set FeatureName
+-- | A layer is a collection of features.
+type Layer = [FeatureName]
+
+-- | An intermediate representation of layers as a 'Set'.
+--   'Layer'' is used internally just for the sake of efficiency.
+type Layer' = Set FeatureName
 
 -- | Repeatedly adds to a set of feature names until nothing new gets added.
-select :: Registry -> FeatureSet -> FeatureSet
+select :: Registry -> Layer' -> Layer'
 select reg names
     | Set.size added == Set.size names = names
     | otherwise                        = select reg added
@@ -201,9 +212,9 @@ select reg names
                                (Map.restrictKeys reg names)
         implications = Map.keysSet (Map.filter (any (`Set.isSubsetOf` names) . impliedBy) reg)
 
--- | Attempt to produce the features in a valid order.
+-- | Attempts to produce the features in a valid order.
 --   Specifically, every feature should occur before the features the 'dependsOn' and 'impliedBy' fields refer to.
-order :: Registry -> FeatureSet -> LHsMakeError [FeatureName]
+order :: Registry -> Layer' -> LHsMakeError Layer
 order reg names = fmap reverse (traverse acyclic (Graph.stronglyConnComp nodes))
     where
         nodes = [ (name, name, Set.toList (Set.unions (dependsOn feat <> impliedBy feat)))
@@ -212,14 +223,14 @@ order reg names = fmap reverse (traverse acyclic (Graph.stronglyConnComp nodes))
         acyclic (Graph.CyclicSCC members) = Left ("These features have cyclic dependencies: " ++ unwords members)
 
 -- | Lists every unknown feature name.
-unknown :: Registry -> FeatureSet -> [String]
+unknown :: Registry -> Layer' -> [String]
 unknown reg names =
     [ "Unknown feature: " ++ name
     | name <- Set.toList (Set.filter (`Map.notMember` reg) names) ]
 
 -- | Lists every problem with a set of feature names.
 --   An empty result means that there are no problems with the set.
-check :: Registry -> FeatureSet -> [String]
+check :: Registry -> Layer' -> [String]
 check reg names =
     unknown reg names ++
     [ "Can't automatically resolve dependencies of " ++ name ++ ", explicitly enable one of: " ++ unwords (Set.toList clause)
@@ -227,17 +238,19 @@ check reg names =
     , clause <- Set.toList (dependsOn feat)
     , Set.disjoint clause names ]
 
--- | Decides which features are really needed for a selection.
+-- | With respect to a 'Registry', resolves all dependencies and implications within the input 'Layer''.
+--   For instance, if the input 'Registry' is 'registry' and the input 'Layer'' is @{B}@ (taking some liberties with the notation), 
+--   @'resolve' 'registry' {B, F, D} == 'Right' [B, F, D, C, E]@.
 --  
---   'resolve' generates an error if any of the following are true.
+--   'resolve' emits an error if any of the following are true.
 --
 --       * One or more 'hidden' features were manually enabled.
---       * The 'registry' is ill-formed in that it contains unknown features.
+--       * The input 'Registry' is ill-formed in that it contains unknown features.
 --       * The enabled features have dependencies that cannot be unambiguously resolved.
 --
 --   The last case occurs when, say, a feature @A@ depends on features @B@ or @C@, but only @A@ was manually enabled.
 --   To avoid an arbitrary choice between @B@ and @C@, an error is emitted.
-resolve :: Registry -> FeatureSet -> LHsMakeError [FeatureName]
+resolve :: Registry -> Layer' -> LHsMakeError Layer
 resolve reg names = do
     let hide     = Map.keys (Map.filter hidden (Map.restrictKeys reg names))
         selected = select reg names
@@ -282,9 +295,9 @@ load feat = do
         moduleName _ (H.Module _ (Just (H.ModuleHead _ (H.ModuleName _ name) _ _)) _ _ _) = Right name
         moduleName file _ = Left (file ++ ": The module has no header, so I can't identify it")
 
--- | Resolves the dependencies inherent to a 'FeatureSet', then superimposes modules and grammars 
+-- | Resolves the dependencies inherent to a 'Layer'', then superimposes modules and grammars 
 --   such that a single set of Haskell modules and at most one Happy grammar is produced.
-merge :: Registry -> FeatureSet -> IO (LHsMakeError (Map ModuleName (H.Module ()), Map ModuleName BookendedAbsSyn))
+merge :: Registry -> Layer' -> IO (LHsMakeError (Map ModuleName (H.Module ()), Map ModuleName BookendedAbsSyn))
 merge reg names = case resolve reg names of
     Left err      -> return (Left (errLabel err))
     Right enabled -> do
@@ -303,25 +316,88 @@ merge reg names = case resolve reg names of
             (,) <$> mergeAll modls <*> mergeAll grams
 
 -- | Superimposes features (and implicit dependencies), and outputs files to a specified directory.
---   The directory should written in the format of, say, @src\/LH\/Feature@, 
---   since 'superimpose' simply appends it to the front of the filepath using '(</>)'. 
+--
+--   The directory should be the root of the module hierarchy (for example, @src@), 
+--   since each module is written to a filepath corresponding to its name. 
+--   For instance, the module @LH.Feature.AbsSyn@ with the argument @src@ produces the 
+--   path @src\/LH\/Feature\/AbsSyn.hs@.
 --
 --   Note that 'superimpose' will write to a file /only/ if its contents have changed.
-superimpose :: [FeatureName] -> FilePath -> IO ()
-superimpose names dir = do
+superimpose :: Layer -> FilePath -> IO ()
+superimpose = superimposeWith id
+
+-- | Invokes 'superimpose' with the most expressive (i.e., /uppermost/) layer,
+--   which is a layer maximal in the sense that it ends up enabling 
+--   the most features in total.
+--
+--   The result of 'superimposeUpp' produces modules with the prefix @LH.Feature.Upp.*@.
+--   Hence, all feature-related modules are expected to begin with @LH.Feature.*@.
+--
+--   ====__A proof that the maximal layer exists and is unique__
+--  
+--   Let \(\mathcal{R}=\{f_1,\ldots,f_n\}\) be a 'Registry' of features.
+--   A /layer/ \(\mathcal{L}\) is a subset of \(\mathcal{R}\), precisely, \(\mathcal{L}\subseteq\mathcal{R}\).
+--   
+--   We can describe membership in \(\mathcal{L}\) as a map \(\psi:\mathcal{R}\to\{0,1\}\).
+--   \[\psi(f)=\begin{cases}0&\text{if }f\notin\mathcal{L}\\1&\text{if }f\in\mathcal{L}\end{cases}\]
+--   For each feature \(f\), we have two /positive/ Boolean formulas \(D_f\) and \(I_f\) representing 'dependsOn' and 'impliedBy', respectively.
+--   (By positive, we mean Boolean formulas that involve only variables, constants, conjunction, and disjunction.)
+--   Each feature then is accompanied by two constraints.
+--   \[\psi(f)\implies{D_f}\qquad\qquad{I_f}\implies\psi(f)\]
+--   A layer is termed /valid/ if all dependency and implication constraints are satisfied. (Note that 'resolve'\'s role is to always produce a valid layer.)
+--
+--   Consider the layer \(\mathcal{L}_\text{max}=\mathcal{R}\), which is the layer enabling every feature in \(\mathcal{R}\).
+--   Since \(D_f\) and \(I_f\) are always positive Boolean formulas, every constraint in \(\mathcal{L}_\text{max}\) is satisfied when every feature is enabled, which is indeed the case.
+--   Therefore, \(\mathcal{R}\) (by definition of \(\mathcal{L}_\text{max}\)) is itself a valid layer.
+--   Furthermore, since every possible layer \(\mathcal{L}\) satisfies \(\mathcal{L}\subseteq\mathcal{R}\), it follows that
+--   \(\mathcal{R}\) contains every valid layer and is therefore the unique maximal valid layer. \(\square\)
+--
+--   What this means for the implementation is that 'registry' is itself the uppermost layer. Very cool!
+superimposeUpp :: FilePath -> IO ()
+superimposeUpp dir = do
+    allLayers <- generateLayers
+    -- The registry is the uppermost layer, which follows from the proof above!
+    -- The additional computation here is just to elide any implications...
+    --
+    -- The following definition of maximal would also suffice if we wanted to accept the potentially longer output.
+    -- let maximal = Map.keys (Map.filter (not . hidden) registry)
+    let total   = Set.size . select registry . Set.fromList
+        maximal = case sortOn (negate . total) allLayers of
+            (most:_) -> most
+            [] -> []
+    putStrLn $ hintLabel $ "LayeredHaskell-make identified the maximal layer: " 
+                        ++ if null maximal then "[]" else unwords maximal
+    when (null maximal) (putStrLn $ warnLabel "The maximal layer contains no features.")
+    superimposeWith upp maximal dir
+    where 
+        -- Replaces all instances of `LH.Feature.' with `LH.Feature.Upp.'
+        -- while also keeping existing instances of `LH.Feature.Upp.' the same.
+        upp = Text.unpack 
+            . replaceWith "LH.Feature." "LH.Feature.Upp." 
+            . replaceWith "LH.Feature.Upp." "LH.Feature." 
+            . Text.pack
+        -- Replaces all instances of a with b.
+        replaceWith a b = Text.replace (Text.pack a) (Text.pack b)
+
+-- | A helper for 'superimpose' and 'superimposeUpp'.
+superimposeWith :: (String -> String) -- ^ A renaming function for module names.
+                -> Layer
+                -> FilePath 
+                -> IO ()
+superimposeWith rename names dir = do
     putStrLn $ infoLabel "LayeredHaskell-make is starting up..."
     (haskell, happy) <- merge registry (Set.fromList names) >>= either die return
     forM_ (Map.toList haskell) $ \(name, modl) ->
         writeIfChanged
-            (dir </> end name <.> "hs")
-            (H.prettyPrint modl)
+            (dir </> toPath (rename name) <.> "hs")
+            (rename (H.prettyPrint modl))
     forM_ (Map.toList happy) $ \(name, gram) ->
         writeIfChanged
-            (dir </> end name <.> "y")
-            (pprHappy gram)
+            (dir </> toPath (rename name) <.> "y")
+            (rename (pprHappy gram))
     putStrLn $ infoLabel "Done!"
     where
-        end = reverse . takeWhile (/= '.') . reverse
+        toPath = map (\ch -> if ch == '.' then pathSeparator else ch)
 
 -- | Writes to a file only if its content differs.
 --   This way, we don't need to recompile everything on every build.
@@ -360,7 +436,7 @@ list = printFeatures "Listing features..." (Map.filter (not . hidden) registry) 
 listAll :: IO ()
 listAll = printFeatures "Listing all features..." registry descrip
 
--- | Lists all feature dependencies and implications.
+-- | Lists all dependencies and implications between features in the 'registry'.
 listDeps :: IO ()
 listDeps = printFeatures "Listing all dependencies and joint implications..." registry detail
     where
@@ -377,13 +453,13 @@ listDeps = printFeatures "Listing all dependencies and joint implications..." re
             | not (Set.null xss) ]
 
 -------------------------------------------------------------------------------
--- Listing feature combinations
+-- Listing layers
 
--- | Generates a list of all feature combinations.
+-- | Generates a list of all layers generatable from the features in the 'registry'.
 --
 --   The Boolean paired with a 'FeatureName' is 'True' when the feature must be enabled manually.
-combos :: LHsMakeError [[(FeatureName, Bool)]]
-combos = do
+layers :: LHsMakeError [[(FeatureName, Bool)]]
+layers = do
     mapM_ Left (unknown registry (foldMap (Set.unions . dependsOn) registry))
     fmap (filter (not . null)) $
         forM (filter (null . check registry)
@@ -397,34 +473,32 @@ combos = do
         -- False means that the feature can be automatically enabled as a dependency.
         manual names name = not (name `Set.member` select registry (Set.delete name names))
 
--- | Generates and prints a list of all possible (non-redundant) feature combinations, 
+-- | Generates and prints a list of all possible (non-redundant) layers from the features in the 'registry', 
 --   with dependencies and implications automatically resolved.
 --   Dependencies that must be manually enabled are printed in color.
 generate :: IO ()
 generate = do
-    putStrLn $ infoLabel "Listing all (non-redundant) feature combinations..."
+    putStrLn $ infoLabel "Listing all (non-redundant) layers..."
     putStrLn $ infoLabel ("Note that only " ++ colored "colored" ++ " features need to be enabled manually. ")
             ++ "The rest can be automatically resolved."
-    either (putStrLn . errLabel) report combos
+    either (putStrLn . errLabel) report layers
     where
         report entries = do
             mapM_ (putStrLn . infoLabel . unwords . map paint) entries
-            putStrLn $ infoLabel (show (length entries)) ++ " feature combinations found!"
+            putStrLn $ infoLabel (show (length entries)) ++ " layers found!"
         paint (name, manual) = if manual then colored name else name
 
--- | Produces the feature combinations colored by 'generate'.
---
---   One can interpret 'generateCombos' as a filtering of 'combos' lifted into the 'IO' monad.
-generateCombos :: IO [[FeatureName]]
-generateCombos =
+-- | Extracts the layers colored by 'generate'.
+generateLayers :: IO [Layer]
+generateLayers =
     either (die . errLabel)
            (return . filter (not . null) . map (map fst . filter snd))
-           combos
+           layers
 
 -------------------------------------------------------------------------------
 -- Dependencies
 
--- | A dependency is expressed as a Boolean formula of feature names.
+-- | A dependency is expressed as a (positive) Boolean formula of feature names.
 data Dependency
     = None                -- ^ A dependency that can always be satisfied.
     | Has FeatureName     -- ^ A dependency on a single feature.
@@ -454,7 +528,7 @@ combine :: Ord a => Set (Set a) -> Set (Set a) -> Set (Set a)
 combine xs ys = Set.map (uncurry Set.union) (Set.cartesianProduct xs ys)
 
 -- | Computes the conjunctive normal form (CNF) of a 'Dependency'.
---   See 'LH.Data.Feature.dependsOn'.
+--   See 'dependsOn'.
 --
 --   CNF denotes a set of requirements, each a set of features that must /all/ be enabled.
 cnf :: Dependency -> Set (Set FeatureName)
@@ -464,7 +538,7 @@ cnf (Any deps) = foldr (combine . cnf) (Set.singleton Set.empty) deps
 cnf (All deps) = foldMap cnf deps
 
 -- | Computes the disjunctive normal form (DNF) of a 'Dependency'.
---   See 'LH.Data.Feature.impliedBy'.
+--   See 'impliedBy'.
 --
 --   DNF denotes a set of alternatives, each a set of features that of which /one/ must be enabled.
 dnf :: Dependency -> Set (Set FeatureName)

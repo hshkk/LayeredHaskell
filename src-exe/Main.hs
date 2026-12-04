@@ -1,15 +1,20 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Main where
 
 import Data.Version       (showVersion)
 import System.Environment (getArgs)
 import System.Exit        (die)
 
-import qualified Data.Text.IO as Text
+import qualified Data.Text.IO as Text (readFile)
 
-import LH.Data.Error      (renderError)
-import LH.Feature.Parser  (parseProgram)
+import LH.Control.Partial   (Partial (..), triage)
+import LH.Data.Error        (reportError)
+import LH.Feature.Parser    (parseProgram)
+import LH.Text.Parser.Error (laterError)
 
-import qualified Paths_LayeredHaskell as LH (version)
+import qualified LH.Feature.Upp.Parser as Upp (parseProgram)
+
+import qualified Paths_LayeredHaskell  as LH  (version)
 
 -- | Currently takes a single filepath, parses it, and prints out the AST.
 main :: IO ()
@@ -18,11 +23,9 @@ main = do
     case files of
         [file] -> do
             src <- Text.readFile file
-            case parseProgram src of
-                Left err -> do
-                    Text.putStrLn (renderError file src err)
-                    die ""
-                Right ast -> print ast
+            case triage laterError (parseProgram src) (Upp.parseProgram src) of
+                Okay ast   -> print ast
+                Fail _ err -> reportError file src err >> die ""
         _ -> die "1 filepath expected"
 
 -- | Prints the version of @LayeredHaskell@.

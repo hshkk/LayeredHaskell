@@ -16,16 +16,6 @@ module LH.Feature.Parser (
     -- * Parsing
     parseProgram
     ) where
-
-import Control.Monad.Except (throwError)
-
-import Data.Sequence (Seq, (<|))
-
-import LH.Data.SrcLoc
-import LH.Feature.AbsSyn
-import LH.Text.Lexer
-import LH.Text.Parser.Monad
-import LH.Text.Token
 }
 
 %name program Block
@@ -34,6 +24,7 @@ import LH.Text.Token
 %monad     { LHsParser }
 %lexer     { lexer } { LHsLexeme _ LHsTkEOF }
 %error     { parseError }
+%error.expected
 
 -- There must be no shift/reduce conflicts. 
 %expect 0
@@ -58,9 +49,7 @@ import LH.Text.Token
 -- Expressions
 
 Expr :: { L LHsExpr }
-    : '[' ListExpr ']'                        { L ($1 >< $3) (LHsList $2)                  }
-    | '(' Expr ',' Expr CommaExprs ')'        { L ($1 >< $6) (LHsTuple ($2 <| ($4 <| $5))) }
-    | Expr ':' Expr                           { L ($1 >< $3) (LHsBin LHsListCons $1 $3)    }
+    : Expr ':' Expr                           { L ($1 >< $3) (LHsBin LHsListCons $1 $3)    }
     | Expr '++' Expr                          { L ($1 >< $3) (LHsBin LHsListAppend $1 $3)  }
     | Expr '!!' Expr                          { L ($1 >< $3) (LHsBin LHsListIndex $1 $3)   }
 
@@ -68,6 +57,10 @@ Bin :: { LHsBin }
     : ':'                                     { LHsListCons   }
     | '++'                                    { LHsListAppend }
     | '!!'                                    { LHsListIndex  }
+
+Atom :: { L LHsExpr }
+    : '[' ListExpr ']'                        { L ($1 >< $3) (LHsList $2)                  }
+    | '(' Expr ',' Expr CommaExprs ')'        { L ($1 >< $6) (LHsTuple ($2 <| ($4 <| $5))) }
 
 ListExpr :: { Seq (L LHsExpr) }
     : Expr CommaExprs                         { $1 <| $2 }

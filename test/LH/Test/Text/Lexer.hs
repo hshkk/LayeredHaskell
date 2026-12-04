@@ -13,6 +13,7 @@ import qualified Data.Text as Text
 
 import LH.Data.SrcLoc
 import LH.Text.Lexer
+import LH.Text.Parser.Error (LHsTextError(LexicalError, UnclosedComment))
 import LH.Text.Parser.Monad
 import LH.Text.Token
 
@@ -65,32 +66,32 @@ eofAt src n (l, c) =
 tokensAsProgram :: Text -> Either LHsTextError [LHsToken]
 tokensAsProgram = fmap (map (\(LHsLexeme _ tok) -> tok)) . scanTokensAsProgram
  
--- Pretty-prints tokens including layout.
+-- Reads tokens from text, including layout.
 -- For instance, "{ x = a ; y = b }".
-pprTokens :: Text -> [LHsToken]
-pprTokens = map pprToken . Text.words
+readTokens :: Text -> [LHsToken]
+readTokens = map readToken . Text.words
     where
-        pprToken "{"    = LHsTkVOpen
-        pprToken ";"    = LHsTkVSemi
-        pprToken "}"    = LHsTkVClose
-        pprToken "="    = LHsTkEq
-        pprToken "->"   = LHsTkArrow
-        pprToken "|"    = LHsTkPipe
-        pprToken "::"   = LHsTkColonColon
-        pprToken "let"  = LHsTkLet
-        pprToken "in"   = LHsTkIn
-        pprToken "case" = LHsTkCase
-        pprToken "of"   = LHsTkOf
-        pprToken "data" = LHsTkData
-        pprToken "type" = LHsTkType
-        pprToken name
+        readToken "{"    = LHsTkVOpen
+        readToken ";"    = LHsTkVSemi
+        readToken "}"    = LHsTkVClose
+        readToken "="    = LHsTkEq
+        readToken "->"   = LHsTkArrow
+        readToken "|"    = LHsTkPipe
+        readToken "::"   = LHsTkColonColon
+        readToken "let"  = LHsTkLet
+        readToken "in"   = LHsTkIn
+        readToken "case" = LHsTkCase
+        readToken "of"   = LHsTkOf
+        readToken "data" = LHsTkData
+        readToken "type" = LHsTkType
+        readToken name
             | isUpper (Text.head name) = LHsTkCon name
             | otherwise                = LHsTkVar name
  
 -- Does the source produce an expected list of tokens (including virtual ones)?
 layoutsTo :: HasCallStack => Text -> Text -> Spec
 layoutsTo src expected = it (show src) $ 
-    tokensAsProgram src `shouldBe` Right (pprTokens expected)
+    tokensAsProgram src `shouldBe` Right (readTokens expected)
 
 -------------------------------------------------------------------------------
 -- Tests

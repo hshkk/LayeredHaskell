@@ -12,19 +12,10 @@ Stability   : experimental
 
 This module provides a parser for Layered Haskell programs with B enabled.
 -}
-{-# LANGUAGE OverloadedStrings #-}
 module LH.Feature.Parser (
     -- * Parsing
     parseProgram
     ) where
-
-import Data.Sequence (Seq)
-
-import LH.Data.SrcLoc
-import LH.Feature.AbsSyn
-import LH.Text.Lexer
-import LH.Text.Parser.Monad
-import LH.Text.Token
 }
 
 %name program Block
@@ -33,6 +24,7 @@ import LH.Text.Token
 %monad     { LHsParser }
 %lexer     { lexer } { LHsLexeme _ LHsTkEOF }
 %error     { parseError }
+%error.expected
 
 -- There must be no shift/reduce conflicts. 
 %expect 0

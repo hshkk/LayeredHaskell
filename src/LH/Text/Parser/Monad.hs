@@ -10,7 +10,7 @@ Maintainer  : kimhang@oregonstate.edu
 Stability   : experimental
 
 This module provides the parser monad for Layered Haskell.
-Consequently, it includes definitions for a custom Alex wrapper and a representation of errors and state.
+Consequently, it includes definitions for a custom Alex wrapper and a representation of state.
 -}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 {-# LANGUAGE OverloadedStrings #-}
@@ -18,36 +18,34 @@ module LH.Text.Parser.Monad (
     -- * A wrapper for Alex
     AlexInput (..), alexGetByte, alexInputPrevChar,
     -- * The parser monad
-    LHsParser (..), runLHsParser,
+    LHsParser (..), runLHsParserWith, runLHsParser, 
+    LHsParserMode (..),
     -- ** State
-    LHsState (..), getInput, setInput,
+    LHsState (..), getInput, setInput, updateWithToken,
     -- ** Startcodes
     LHsStcd (..), getStcd, pushStcd, popStcd,
     -- ** Layout
-    getInnermostLayout, pushLayout, popLayout,
-    -- ** Errors
-    LHsTextError (..)
+    getInnermostLayout, pushLayout, popLayout
     ) where
 
-import Control.Monad.Except       (MonadError)
+import Control.Monad.Except (ExceptT, runExceptT, MonadError)
 import Control.Monad.State.Strict 
-    (MonadState, gets, modify,
-     StateT, evalStateT)
+    (MonadState, gets, modify, State, runState)
 
 import Data.Char  (ord)
 import Data.Maybe (listToMaybe)
 import Data.Text  (Text)
 import Data.Word  (Word8)
 
-import Errata
-
 import qualified Data.ByteString    as Byte
 import qualified Data.Text          as Text
 import qualified Data.Text.Encoding as Text
 
-import LH.Data.Error  (LHsError (buildError), underline, (+>))
-import LH.Data.SrcLoc (LHsPos (..), LHsSpan (..))
-import LH.Text.Token  (LHsToken (..))
+import LH.Data.SrcLoc          (LHsPos (..), LHsSpan (..))
+import LH.Text.Parser.Brackets (LHsBracket(LHsBracket), openBracketType, closeBracketType)
+import LH.Text.Parser.Error    (LHsTextError)
+import LH.Text.Token  
+    (LHsToken (..), isVirtual)
 
 -------------------------------------------------------------------------------
 -- Definitions for an Alex wrapper
@@ -97,27 +95,49 @@ alexInputPrevChar = aiPrev
 -- Definitions for a parser monad with basic error handling 
 
 -- | A parser monad with state ('LHsState') and errors ('LHsTextError').
-newtype LHsParser a = LHsParser (StateT LHsState (Either LHsTextError) a)
+newtype LHsParser a = LHsParser (ExceptT LHsTextError (State LHsState) a)
     deriving (Functor, Applicative, Monad, MonadState LHsState, MonadError LHsTextError)
 
 -- | Runs a 'LHsParser' against an input 'Text'.
+runLHsParserWith :: LHsParserMode -> LHsParser a -> Text -> (Either LHsTextError a, LHsState)
+runLHsParserWith mode (LHsParser m) src = 
+    runState (runExceptT m) initState
+        where
+            initState = LHsState (AlexInput (LHsPos 1 1) '\n' [] src) [] [] [] Nothing mode 
+
+-- | Runs a 'LHsParser' against an input 'Text'.
 runLHsParser :: LHsParser a -> Text -> Either LHsTextError a
-runLHsParser (LHsParser m) src = 
-    evalStateT m (LHsState (AlexInput initPos initPrev initBytes src) initStack initStack)
-    where
-        initPos   = LHsPos 1 1
-        initPrev  = '\n'
-        initBytes = []
-        initStack = []
+runLHsParser p src = fst (runLHsParserWith Strict p src)
+
+-- | The parser mode.
+data LHsParserMode
+    = Strict
+        -- ^ Strict parsing terminates as soon as an error occurs.
+    | Lenient !(Maybe Text)
+        -- ^ Lenient parsing parses the maximal acceptable prefix before an error.
+        --   The argument contains the leftover text. (One could call it a /suffix/!)
 
 -------------------------------------------------------------------------------
 -- Parser state
 
--- | The parser state, which keeps track of the current input and two stacks.
+-- | The parser state, which keeps track of the current input and a number of stacks.
 data LHsState = LHsState
-    { stInput  :: !AlexInput    -- ^ The current input.
-    , stStcds  :: [LHsStcd]     -- ^ A stack of startcodes. When empty, the lexer is in the default startcode @0@.
-    , stLayout :: [Int]         -- ^ A stack of the columns of open layout blocks.
+    { stInput  :: !AlexInput    
+        -- ^ The current input.
+    , stStcds  :: [LHsStcd]     
+        -- ^ A stack of startcodes. When empty, the lexer is in the default startcode @0@.
+    , stLayout :: [Int]         
+        -- ^ A stack of the columns of open layout blocks.
+    , stBrack  :: [LHsBracket]
+        -- ^ A stack of unclosed brackets. 
+        --
+        --   'stBrack' is used for reporting better error messages related to unclosed brackets.
+    , stNVirt  :: !(Maybe LHsSpan)
+        -- ^ The span of the last seen non-virtual token.
+        --
+        --   'stNVirt' is used for reporting better error messages related to incomplete definitions.
+    , stMode :: !LHsParserMode
+        -- ^ The mode.
     }
 
 -- | Retrieves the current input. 
@@ -127,6 +147,27 @@ getInput = gets stInput
 -- | Sets the current input. 
 setInput :: AlexInput -> LHsParser ()
 setInput inp = modify (\st -> st { stInput = inp })
+
+-- | Updates the state after the lexer produces a token.
+--
+--   'updateWithToken' exists to update 'stNVirt' and 'stBrack', 
+--   since these are the fields of 'LHsState' that might be updated after a new token is produced.
+--   For instance, if an incoming 'LH.Text.Token.LHsRParen' closes the innermost entry in 'stBrack' 
+--   (which should be 'LH.Text.Token.LHsLParen'), 
+--   then 'updateWithToken' pops 'LH.Text.Token.LHsLParen' from the stack.
+updateWithToken :: LHsSpan -> LHsToken -> LHsParser ()
+updateWithToken sp tok = modify $ \st ->
+    -- Update stNVirt if tok is non-virtual.
+    let st' = if isVirtual tok then st else st { stNVirt = Just sp }
+    -- Update the stack of open brackets.
+    in case (openBracketType tok, closeBracketType tok, stBrack st') of
+        -- If tok opens a new bracket, push it onto the stack.
+        (Just bty, _, brs) ->
+            st' { stBrack = LHsBracket bty sp : brs }
+        -- If tok closes a bracket at the front of the stack, pop it.
+        (_, Just bty, LHsBracket bty' _ : brs') | bty == bty' ->
+            st' { stBrack = brs' }
+        _ -> st'
 
 -------------------------------------------------------------------------------
 -- Startcodes
@@ -161,37 +202,3 @@ pushLayout c = modify (\st -> st { stLayout = c : stLayout st })
 popLayout :: LHsParser ()
 popLayout = modify (\st -> st { stLayout = drop 1 (stLayout st) })
 
--------------------------------------------------------------------------------
--- Errors
-
--- | A text-related error emitted by the lexer or parser.
-data LHsTextError
-    = LexicalError    !LHsPos !Text         -- ^ A lexical error emitted by Alex.
-    | UnclosedComment !LHsPos               -- ^ An unclosed multi-line comment error emitted by Alex.
-    | ParseError      !LHsSpan !LHsToken    -- ^ A parse error emitted by Happy. 
-                                            --   The first argument indicates where an unexpected token 
-                                            --   starts and ends in the source.
-    deriving (Eq, Show)
-
-instance LHsError LHsTextError where
-    buildError file (LexicalError pos bad) =
-        errataSimple
-            (Just ("Unexpected '" <> bad <> "'"))
-            (underline file (pos +> Text.length bad) "not sure how to interpret this symbol")
-            Nothing
-    buildError file (UnclosedComment pos) =
-        errataSimple
-            (Just "Unclosed comment")
-            (underline file (pos +> 2) "this comment is never closed")
-            Nothing
-    buildError file (ParseError (LHsSpan start end) bad) =
-        errataSimple
-            (Just "Parse error")
-            -- Virtual tokens have an empty span, so we underline at least one character.
-            (underline file (LHsSpan start (end { posCol = max (posCol end) (posCol start + 1) })) label)
-            Nothing
-        where
-            label = case bad of
-                LHsTkVSemi  -> "this starts a new declaration, but the previous one is unfinished"
-                LHsTkVClose -> "the block ends here, but something before it is unfinished"
-                _           -> "this was not expected here"

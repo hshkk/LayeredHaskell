@@ -16,18 +16,6 @@ module LH.Feature.Parser (
     -- * Parsing
     parseProgram
     ) where
-
-import Control.Monad.Except (throwError)
-
-import Data.Sequence (Seq, (|>))
-
-import qualified Data.Sequence as Seq
-
-import LH.Data.SrcLoc
-import LH.Feature.AbsSyn
-import LH.Text.Lexer
-import LH.Text.Parser.Monad
-import LH.Text.Token
 }
 
 %name program Block
@@ -36,6 +24,7 @@ import LH.Text.Token
 %monad     { LHsParser }
 %lexer     { lexer } { LHsLexeme _ LHsTkEOF }
 %error     { parseError }
+%error.expected
 
 -- There must be no shift/reduce conflicts. 
 %expect 0
@@ -61,8 +50,7 @@ import LH.Text.Token
 
 -- A sequence of constructor declarations (separated by pipes).
 Cons :: { Seq (L (Id, Seq (L LHsType))) }
-    : {- ε -}         { Seq.empty }
-    | Con             { Seq.singleton $1 }
+    : Con             { Seq.singleton $1 }
     | Cons '|' Con    { $1 |> $3 }
 
 -- A constructor declaration.

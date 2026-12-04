@@ -75,13 +75,24 @@ library
 
     -- Modules exported by the library.
     exposed-modules:
+        LH.Control.Partial
         LH.Data.Error
         LH.Data.SrcLoc
         LH.Feature.AbsSyn
         LH.Feature.Parser
+        LH.Feature.Upp.AbsSyn
+        LH.Feature.Upp.Parser
+        LH.Interpreter.Monad
         LH.Text.Lexer
-        LH.Text.Token
+        LH.Text.Parser.Brackets
+        LH.Text.Parser.Error
+        LH.Text.Parser.ExpList
         LH.Text.Parser.Monad
+        LH.Text.Parser.Partial
+        LH.Text.Pretty
+        LH.Text.Token
+        LH.Text.Token.Read
+        LH.Typechecker.Monad
 
     -- Modules included in this library but not exported.
     -- other-modules:
@@ -89,6 +100,8 @@ library
     autogen-modules:
         LH.Feature.AbsSyn
         LH.Feature.Parser
+        LH.Feature.Upp.AbsSyn
+        LH.Feature.Upp.Parser
 
     -- LANGUAGE extensions used by modules in this package.
     -- other-extensions:
@@ -105,7 +118,7 @@ library
 
     build-tool-depends:
         , alex:alex   ^>=3.2.7.4
-        , happy:happy ^>=1.20.1.1
+        , happy:happy ^>=2.2
 
     -- Directories containing source files.
     hs-source-dirs:   src
@@ -134,12 +147,13 @@ executable LayeredHaskell
     build-depends:
         , LayeredHaskell
         , base        ^>=4.18.3.0
+        , containers  ^>=0.6.7
         , text        ^>=2.0.2
 
     build-tool-depends:
         , LayeredHaskell-make:LayeredHaskell-make
         , alex:alex   ^>=3.2.7.4
-        , happy:happy ^>=1.20.1.1
+        , happy:happy ^>=2.2
 
     -- Directories containing source files.
     hs-source-dirs:   src-exe

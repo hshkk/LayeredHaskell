@@ -2,7 +2,7 @@
 -- This module provides a test suite for Layered Haskell's parsers.
 module LH.Test.Text.Parser (spec) where
 
-import Control.Monad       (forM_, unless, void)
+import Control.Monad       (forM, forM_, unless, void)
 import System.Directory
 import System.Exit         (ExitCode (..))
 import System.FilePath
@@ -11,12 +11,12 @@ import System.Process      (readProcessWithExitCode)
 
 import Test.Hspec
 
-import LHMake.Data.Feature (FeatureName, superimpose, combos)
+import LHMake.Data.Feature (Layer, superimpose, superimposeUpp, layers)
 import LHMake.Data.Error   (LHsMakeError)
 
 spec :: Spec
 spec = case cases of
-    Left  err   -> it "generates feature combinations" (expectationFailure err)
+    Left  err   -> it "generates layers" (expectationFailure err)
     Right tests ->
         -- Build the LayeredHaskell library.
         beforeAll_ build $
@@ -45,27 +45,46 @@ spec = case cases of
 build :: IO ()
 build = void (run "cabal" ["build", "lib:LayeredHaskell"])
 
--- Generates the source files for a feature combination.
+-- Generates the source files for a layer.
 -- The tests then operate on a temporary directory named @LayeredHaskell-<hex string>@.
-withBuild :: [FeatureName] -> (FilePath -> IO ()) -> IO ()
+withBuild :: Layer -> (FilePath -> IO ()) -> IO ()
 withBuild args tests = withSystemTempDirectory "LayeredHaskell-test" $ \dir -> do
-    let featureDir = dir </> "LH" </> "Feature"
-    -- Create ../LH/Feature/, which will then receive the superimposed files.
-    createDirectoryIfMissing True featureDir
-    superimpose args (addTrailingPathSeparator featureDir)
-    files <- listDirectory featureDir
-    -- For each Happy file, we execute Happy to produce a set of Haskell modules.
-    forM_ [file | file <- files, takeExtension file == ".y"] $ \y ->
-        run "happy" [featureDir </> y, "-g", "-a", "-c", "-o", featureDir </> replaceExtension y "hs"]
-    -- Then, we can run cabal on the driver file.
+    superimpose args dir
+    superimposeUpp dir
+    compile "src" dir ".x" $ \inp out ->
+        run "alex" [inp, "-g", "-o", out]
+    compile dir dir ".y" $ \inp out ->
+        run "happy" [inp, "-g", "-a", "-c", "-o", out]
     _ <- run "cabal"
-        [ "exec", "--", "ghc", "-O0", "-package", "LayeredHaskell", "-i" ++ dir, "-outputdir", dir </> "build"
-        , "-o", dir </> "driver" <.> exeExtension, "test/LH/Test/Text/Parser/Driver.hs" ]
+        [ "exec", "--", "ghc", "-O0", "-hide-package", "LayeredHaskell"
+        , "-i" ++ dir, "-isrc", "-outputdir", dir </> "build"
+        , "-o", dir </> "driver" <.> exeExtension
+        , "test/LH/Test/Text/Parser/Driver.hs" ]
     tests dir
+    where
+        -- Finds every file with the given extension under `from', then applies a
+        -- function `k' to each file. (This is used for compiling Alex and Happy files.) 
+        -- The output is a Haskell file at the same relative path under `to'.
+        compile :: FilePath -> FilePath -> String -> (FilePath -> FilePath -> IO a) -> IO ()
+        compile from to ext generator = do
+            inps <- fmap (filter ((== ext) . takeExtension)) (listFilesRecursive from)
+            forM_ inps $ \inp -> do
+                let out = to </> replaceExtension (makeRelative from inp) "hs"
+                createDirectoryIfMissing True (takeDirectory out)
+                void (generator inp out)
+        
+        -- Lists every file under a folder, including files inside subfolders.
+        listFilesRecursive :: FilePath -> IO [FilePath]
+        listFilesRecursive root = do
+            entries <- listDirectory root
+            fmap concat $ forM entries $ \entry -> do
+                let path = root </> entry
+                isDir <- doesDirectoryExist path
+                if isDir then listFilesRecursive path else return [path]
 
 -- Runs a program and returns what the program prints.
 -- The test fails if the program exited with an error.
-run :: FilePath -> [FeatureName] -> IO String
+run :: FilePath -> Layer -> IO String
 run exe args = do
     (code, out, err) <- readProcessWithExitCode exe args ""
     unless (code == ExitSuccess) $
@@ -82,14 +101,14 @@ type Source = (String, String, String)
 -- A testcase.
 data Case = Case
   { cName   :: String           -- ^ The name of the testcase.
-  , cFeats  :: [FeatureName]    -- ^ The feature combination corresponding to the testcase.
+  , cFeats  :: Layer            -- ^ The layer corresponding to the testcase.
   , cInputs :: [Source]         -- ^ A set of testcase inputs.
   }
 
 -- Testcase inputs.
 -- A testcase input is added when all of its features are enabled,
 -- whether it be manually or automatically.
-inputs :: [([FeatureName], [Source])]
+inputs :: [(Layer, [Source])]
 inputs =
     [ (["E"], e)
     , (["B"], b)
@@ -104,14 +123,14 @@ inputs =
     , (["P", "L"], pl)
     ]
 
--- Produces the testcase inputs for a set of enabled features.
-inputsFor :: [FeatureName] -> [Source]
+-- Produces the testcase inputs for a given layer.
+inputsFor :: Layer -> [Source]
 inputsFor enabled = 
     concat [tests | (req, tests) <- inputs, all (`elem` enabled) req]
 
 -- A set of testcases.
 cases :: LHsMakeError [Case]
-cases = fmap (map toCase) combos
+cases = fmap (map toCase) layers
     where
         toCase entry = 
             let names = map fst (filter snd entry) 
@@ -620,6 +639,18 @@ l =
         "prefix list indexing operator"
         "h = (!!) a b"
         "LHsEqn \"h\" (fromList []) (LHsApp (LHsApp (LHsPre LHsListIndex) (LHsVar \"a\")) (LHsVar \"b\"))"
+    , source
+        "applying function to empty list"
+        "f = g []"
+        "LHsEqn \"f\" (fromList []) (LHsApp (LHsVar \"g\") (LHsList (fromList [])))"
+    , source
+        "applying function to nonempty list"
+        "f = g [x,y,z]"
+        "LHsEqn \"f\" (fromList []) (LHsApp (LHsVar \"g\") (LHsList (fromList [LHsVar \"x\",LHsVar \"y\",LHsVar \"z\"])))"
+    , source
+        "applying function to tuple"
+        "f = g (x,y,z)"
+        "LHsEqn \"f\" (fromList []) (LHsApp (LHsVar \"g\") (LHsTuple (fromList [LHsVar \"x\",LHsVar \"y\",LHsVar \"z\"])))"
     ]
 
 lb :: [Source]

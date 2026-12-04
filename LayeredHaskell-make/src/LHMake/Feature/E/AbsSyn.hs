@@ -15,6 +15,8 @@ This module provides abstract syntax definitions for E.
 module LH.Feature.AbsSyn (
     -- * Identifiers
     Id, 
+    -- * Programs
+    LHsProg,
     -- * Declarations
     LHsDecl (..),
     -- ** Expressions and values
@@ -23,8 +25,8 @@ module LH.Feature.AbsSyn (
     LHsPat (..),
     -- ** Types
     LHsType,
-    -- ** Environments
-    LHsEnv
+    -- * Environments
+    LHsEnv, LHsTEnv
     ) where
 
 import Data.Map       (Map)
@@ -35,6 +37,9 @@ import LH.Data.SrcLoc (L)
 
 -- | An identifier.
 type Id = L Text
+
+-- | A program.
+type LHsProg = Seq (L LHsDecl)
 
 -- | A declaration.
 data LHsDecl
@@ -69,5 +74,8 @@ data LHsPat
 -- -- | A type.
 -- data LHsType
 
--- | An environment of variable-value bindings.
+-- | Environments map variables to values.
 type LHsEnv = Map Id LHsVal
+
+-- | Type environments map variables to types.
+type LHsTEnv = Map Id LHsType
