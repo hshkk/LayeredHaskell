@@ -18,7 +18,8 @@ module LH.Text.Parser.Monad (
     -- * A wrapper for Alex
     AlexInput (..), alexGetByte, alexInputPrevChar,
     -- * The parser monad
-    LHsParser (..), runLHsParser,
+    LHsParser (..), runLHsParserWith, runLHsParser, 
+    LHsParserMode (..),
     -- ** State
     LHsState (..), getInput, setInput, updateWithToken,
     -- ** Startcodes
@@ -27,10 +28,9 @@ module LH.Text.Parser.Monad (
     getInnermostLayout, pushLayout, popLayout
     ) where
 
-import Control.Monad.Except (MonadError)
+import Control.Monad.Except (ExceptT, runExceptT, MonadError)
 import Control.Monad.State.Strict 
-    (MonadState, gets, modify,
-     StateT, evalStateT)
+    (MonadState, gets, modify, State, runState)
 
 import Data.Char  (ord)
 import Data.Maybe (listToMaybe)
@@ -95,18 +95,27 @@ alexInputPrevChar = aiPrev
 -- Definitions for a parser monad with basic error handling 
 
 -- | A parser monad with state ('LHsState') and errors ('LHsTextError').
-newtype LHsParser a = LHsParser (StateT LHsState (Either LHsTextError) a)
+newtype LHsParser a = LHsParser (ExceptT LHsTextError (State LHsState) a)
     deriving (Functor, Applicative, Monad, MonadState LHsState, MonadError LHsTextError)
 
 -- | Runs a 'LHsParser' against an input 'Text'.
+runLHsParserWith :: LHsParserMode -> LHsParser a -> Text -> (Either LHsTextError a, LHsState)
+runLHsParserWith mode (LHsParser m) src = 
+    runState (runExceptT m) initState
+        where
+            initState = LHsState (AlexInput (LHsPos 1 1) '\n' [] src) [] [] [] Nothing mode 
+
+-- | Runs a 'LHsParser' against an input 'Text'.
 runLHsParser :: LHsParser a -> Text -> Either LHsTextError a
-runLHsParser (LHsParser m) src = 
-    evalStateT m (LHsState (AlexInput initPos initPrev initBytes src) initStack initStack initStack Nothing)
-    where
-        initPos   = LHsPos 1 1
-        initPrev  = '\n'
-        initBytes = []
-        initStack = []
+runLHsParser p src = fst (runLHsParserWith Strict p src)
+
+-- | The parser mode.
+data LHsParserMode
+    = Strict
+        -- ^ Strict parsing terminates as soon as an error occurs.
+    | Lenient !(Maybe Text)
+        -- ^ Lenient parsing parses the maximal acceptable prefix before an error.
+        --   The argument contains the leftover text. (One could call it a /suffix/!)
 
 -------------------------------------------------------------------------------
 -- Parser state
@@ -127,6 +136,8 @@ data LHsState = LHsState
         -- ^ The span of the last seen non-virtual token.
         --
         --   'stNVirt' is used for reporting better error messages related to incomplete definitions.
+    , stMode :: !LHsParserMode
+        -- ^ The mode.
     }
 
 -- | Retrieves the current input. 

@@ -16,7 +16,7 @@ This module provides a parser for Layered Haskell programs with E enabled.
 {-# OPTIONS_HADDOCK hide #-}
 module LH.Feature.Parser (
     -- * Parsing
-    parseProgram, parsePartialProgram
+    parseProgram
     ) where
 
 import Control.Monad.Except (throwError)
@@ -29,13 +29,15 @@ import Data.Text     (Text)
 import qualified Data.Sequence as Seq
 import qualified Data.Text     as Text
 
+import LH.Control.Partial     (Partial)
 import LH.Data.Error          (Label)
 import LH.Data.SrcLoc
 import LH.Feature.AbsSyn
 import LH.Text.Lexer
-import LH.Text.Parser.Error   (LHsTextError(ParseError, PossibleEq), prevLabel)
+import LH.Text.Parser.Error   (LHsTextError (ParseError, PossibleEq), prevLabel)
 import LH.Text.Parser.ExpList (HappyExpList, toPhrases)
 import LH.Text.Parser.Monad
+import LH.Text.Parser.Partial (parse, lexer)
 import LH.Text.Pretty         ((<+>), quotes)
 import LH.Text.Token
 }
@@ -72,7 +74,7 @@ import LH.Text.Token
 -- Rules
 
 -- A block of declarations, which also serves as a program.
-Block :: { Seq (L LHsDecl) }
+Block :: { LHsProg }
     : OPEN Decls End           { $2 }
 
 -- A block of declarations in let expressions.
@@ -162,39 +164,9 @@ TyAtom :: { L LHsType }
     : '(' Type ')'             { L ($1 >< $3) (un $2) }
 
 {
--- | Gives the parser the next token. 
-lexer :: (LHsLexeme -> LHsParser a) -> LHsParser a
-lexer f = scanToken >>= f
-
 -- | Parses a program, producing a sequence of declarations ('LHsDecl').
-parseProgram :: Text -> Either LHsTextError (Seq (L LHsDecl))
-parseProgram = runLHsParser (beginProgram >> program)
-
--- | Parses a partial program, producing a prefix of syntactically correct declarations ('LHsDecl').
-parsePartialProgram :: Text -> Seq (L LHsDecl)
-parsePartialProgram src =
-    case parseProgram src of
-        -- If the parser succeeds, we can produce the program in its entirety.
-        Right decls -> decls
-        -- If the parser emits a syntax error, we can pick out the troublesome line and remove everything after it.
-        Left (ParseError (LHsSpan (LHsPos l _) _) _ _ _) ->
-            let lns = Text.lines src
-                -- The line where the erroneous declaration begins.
-                -- We'll drop everything that follows it.
-                rmv = last (0 : [ i | (i, ln) <- zip [0..] (take l lns)
-                                    , not (Text.null ln)
-                                    , not (isSpace (Text.head ln)) ])
-            in if rmv == 0 then Seq.empty else parsePartialProgram (Text.unlines (take rmv lns))
-            -- We perform a recursive call in case removing lines leads to another parse error.
-            -- This would happen in a case like the following.
-            --
-            -- > g = let x = y
-            -- > in x
-            --
-            -- rmv would drop `in x', but the remaining portion of `g' is syntactically incorrect.
-            -- So, we invoke parsePartialProgram again to drop the definition of `g' as well!
-        -- Otherwise, we produce the empty sequence.
-        Left _ -> Seq.empty
+parseProgram :: Text -> Partial LHsTextError (Seq (L LHsDecl))
+parseProgram = parse (beginProgram >> program)
 
 -- | Reports a token that the parser didn't expect.
 parseError :: LHsLexeme -> HappyExpList -> LHsParser a

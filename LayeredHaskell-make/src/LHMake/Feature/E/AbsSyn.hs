@@ -15,6 +15,8 @@ This module provides abstract syntax definitions for E.
 module LH.Feature.AbsSyn (
     -- * Identifiers
     Id, 
+    -- * Programs
+    LHsProg,
     -- * Declarations
     LHsDecl (..),
     -- ** Expressions and values
@@ -35,6 +37,9 @@ import LH.Data.SrcLoc (L)
 
 -- | An identifier.
 type Id = L Text
+
+-- | A program.
+type LHsProg = Seq (L LHsDecl)
 
 -- | A declaration.
 data LHsDecl

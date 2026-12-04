@@ -12,6 +12,7 @@ Stability   : experimental
 This module provides a representation of lexical and syntax errors, including those that are layer-specific.
 A number of definitions for identifying sources of layer-specific syntax errors is thus included in this module.
 -}
+{-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE OverloadedStrings #-}
 module LH.Text.Parser.Error (
     -- * Errors
@@ -29,14 +30,17 @@ module LH.Text.Parser.Error (
 import Control.Applicative ((<|>))
 import Data.Char           (isAscii)
 import Data.Foldable       (asum)
-import Data.Maybe          (fromMaybe)
+import Data.Maybe          (isJust, fromMaybe)
 import Data.Sequence       (Seq(..))
 import Data.Text           (Text)
 
 import Errata
 
-import qualified Data.Text as Text
+import qualified Data.Sequence as Seq
+import qualified Data.Text     as Text
 
+import LH.Control.Partial 
+    (Partial (..), prefixOf, Layered (..))
 import LH.Data.Error
 import LH.Data.SrcLoc 
     (LHsPos (..), LHsSpan (..), L(..))
@@ -69,14 +73,6 @@ data LHsTextError
         --   The fourth argument is a list of phrases indicating what was expected to come next (see 'LH.Text.Parser.ExpList.toPhrases').
     | PossibleEq      !LHsSpan !ExpList
         -- ^ A parse error related to a possible incorrect usage of @'='@ emitted by Happy.
-    | LayerError      LHsTextError !(Maybe Label) !(Maybe PossibleFix)
-        -- ^ A parse error emitted /outside/ of Happy.
-        --
-        --   'LayerError's are emitted if a program is rejected by a generated parser but accepted by the uppermost parser.
-        --   Since the Happy parsers only emit 'ParseError's, 'ParseError's are converted to 'LayerError's when only the uppermost parser succeeds.
-        --   __Therefore, the first argument to 'LayerError' will always be a 'ParseError'.__
-        --
-        --   The second argument is an (optional) label and the third argument is an (optional) possible fix.
     deriving (Eq, Show)
 
 -- | The error code prefix for text-related errors is @T@.
@@ -98,20 +94,24 @@ errorCodePrefix = "T"
 --   +-------------------------------+-----------------------------+
 --   | @T11@                         | Indentation error           |
 --   +-------------------------------+-----------------------------+
---   | @T12@                         | Possible incorrect @'=='@   |
+--   | @T12@                         | Possible incorrect @\'==\'@ |
 --   +-------------------------------+-----------------------------+
 --   | __Layer-specific errors (@T90@-@T99@)__                     |
 --   +-------------------------------+-----------------------------+
 --   | @T99@                         | Layer-specific syntax error |
 --   +-------------------------------+-----------------------------+
-instance LHsHasErrorCode LHsTextError where
-    errorCodeWith (LexicalError _ _)  = errorCode errorCodePrefix "00"
-    errorCodeWith (UnclosedComment _) = errorCode errorCodePrefix "01"
-    errorCodeWith (ParseError _ bad _ _)
+instance LHsHasErrorCode (Layered LHsTextError a) where
+    errorCodeWith (Error (LexicalError _ _))  
+        = errorCode errorCodePrefix "00"
+    errorCodeWith (Error (UnclosedComment _)) 
+        = errorCode errorCodePrefix "01"
+    errorCodeWith (Error (ParseError _ bad _ _))
         | isVirtual  bad = errorCode errorCodePrefix "11"
         | otherwise      = errorCode errorCodePrefix "10"
-    errorCodeWith (PossibleEq _ _)   = errorCode errorCodePrefix "12"
-    errorCodeWith (LayerError _ _ _) = errorCode errorCodePrefix "99"
+    errorCodeWith (Error (PossibleEq _ _))   
+        = errorCode errorCodePrefix "12"
+    errorCodeWith (LayerError _ _)   
+        = errorCode errorCodePrefix "99"
 
 -- | Finds a previous place in the source worth pointing at.
 --
@@ -137,7 +137,7 @@ prevLabel tok brs nv
 instance LHsError LHsTextError where
     buildError file err@(LexicalError pos bad) =
         errataSimple
-            (Just $ errorCodeWith err <+> "Unexpected" <+> quotes bad)
+            (Just $ errorCodeWith (Error err) <+> "Unexpected" <+> quotes bad)
             (underline file (spanFrom pos (Text.length bad)) "not sure how to interpret this symbol")
             lexicalHint
             where
@@ -171,7 +171,7 @@ instance LHsError LHsTextError where
                     | otherwise = Nothing
     buildError file err@(UnclosedComment pos) =
         errataSimple
-            (Just $ errorCodeWith err <+> "Unclosed comment")
+            (Just $ errorCodeWith (Error err) <+> "Unclosed comment")
             (underline file (spanFrom pos 2) "this comment is never closed")
             commentHint
         where
@@ -179,7 +179,7 @@ instance LHsError LHsTextError where
                 "add" <+> quotes "-}" <+> "somewhere after" <+> quotes "{-" <+> "to close the comment"
     buildError file err@(ParseError (LHsSpan start end) bad prev exs) =
         errataSimple
-            (Just $ errorCodeWith err <+> "Syntax error")
+            (Just $ errorCodeWith (Error err) <+> "Syntax error")
             (underlines file main label prev)
             body
         where
@@ -197,7 +197,7 @@ instance LHsError LHsTextError where
                   | otherwise                       = Nothing
     buildError file err@(PossibleEq sp exs) =
         errataSimple
-            (Just $ errorCodeWith err <+> "Syntax error")
+            (Just $ errorCodeWith (Error err) <+> "Syntax error")
             (underline file sp exl)
             possibleEqHint
         where
@@ -205,18 +205,29 @@ instance LHsError LHsTextError where
             possibleEqHint = 
                 Just $ possibleFix ("maybe you meant" <+> quotes "==" <> "?\n")
                     <> reason ("Layered Haskell uses" <+> quotes "==" <+> "for equality, not" <+> quotes "=")
-    buildError file err@(LayerError (ParseError sp _ _ _) label fix) =
-        errataSimple
-            (Just $ errorCodeWith err <+> "Layer-specific syntax error")
-            (underline file sp (fromMaybe "this was not expected here" label))
-            fix
-    buildError file (LayerError err _ _) = buildError file err
 
 -- | Labels for unexpected tokens in 'ParseError's.
 parseErrorLabel :: LHsToken -> Label
 parseErrorLabel LHsTkVSemi  = "a new definition starts here, but the previous one is incomplete"
 parseErrorLabel LHsTkVClose = "something before this is incomplete"
 parseErrorLabel _           = "this was not expected here"
+
+-- | The wording for /layer-specific/ syntax errors are mostly defined within this instance.
+instance LHsError (Layered LHsTextError Upp.LHsProg) where
+    buildError file (Error err) = buildError file err
+    buildError file lyrErr@(LayerError err upp) = case upp of
+        Fail _ laterErr | Seq.null uppAst && not suff -> buildError file laterErr
+        _ -> case err of
+            ParseError sp _ _ _ ->
+                errataSimple
+                    (Just $ errorCodeWith lyrErr <+> "Layer-specific syntax error")
+                    (underline file sp (fromMaybe "this was not expected here" label))
+                    fix
+            _ -> buildError file err
+        where
+            uppAst = fromMaybe Seq.empty (prefixOf upp)
+            (label, fix) = layerReason err uppAst
+            suff = isJust (fst (layerReason err Seq.empty))
 
 -- | Attempts to identify the source of a 'LayerError' (and thus a 'ParseError'), producing a label and a possible fix.
 --

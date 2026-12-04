@@ -15,29 +15,58 @@ arbitrary errors to be classified as layer-specific errors.
 -}
 module LH.Control.Partial (
     -- * Partial execution
-    Partial(..), runPartial,
-    -- ** Conversions
-    toEither, prefixOf,
+    Partial (..), runPartial,
+    -- ** Prefix extraction
+    prefixOf,
     -- * Results
-    Result(..), triage
+    Layered (..), triage
     ) where
 
--- | Represents the outcome of running the parser, typechecker, and interpreter (which we'll succinctly call a /phase/) /in a way that can stop midway/.
+-- | Represents the outcome of running the parser, typechecker, and interpreter (which we'll succinctly call a /phase/) in a way that can stop midway.
 --
---   'Partial' can be interpreted as the 'Either' datatype where the 'Left' ('Fail') constructor also
---   keeps around whatever was accepted before the failure (which we call the /prefix/). It's important for the fields to be lazy,
---   since the prefix can be expensive to compute.
+--   'Partial' is isomorphic to @'Either' ('Maybe' res, err) res@.
 data Partial err res
     = Okay res
         -- ^ The phase accepted the entirety of the input.
     | Fail (Maybe res) err
-        -- ^ The phase stopped midway with an error. The first argument contains the maximal acceptable prefix.
+        -- ^ The phase stopped midway with an error. The first argument contains the maximal acceptable prefix of the input.
         --   If the prefix is 'Nothing', then no prefix of the input was acceptable, not even an empty one!
     deriving (Eq, Show)
 
 -- | Runs a phase over a list of "things" (i.e., meaningful sections of the input, like a declaration), 
 --   stopping at the first one that causes an error.
-runPartial :: (a -> res -> Either err res) -> res -> [a] -> Partial err res
+--
+--   ====__Example__
+--
+--   The following toy program sums only positive integers from a list of integers.
+--   'runPartial' allows a partial result to be produced if the input list contains a negative integer.
+--
+-- @
+-- import "Control.Monad.Except"       ('Control.Monad.Except.throwError')
+-- import "Control.Monad.State.Strict" ('Control.Monad.State.Strict.StateT', 'Control.Monad.State.Strict.execStateT', 'Control.Monad.State.Strict.modify')
+-- import "LH.Control.Partial"         ('Partial', 'runPartial')
+--
+-- addPositive :: 'Int' -> 'Control.Monad.State.Strict.StateT' 'Int' ('Either' 'String') ()
+-- addPositive n
+--    | n < 0     = 'Control.Monad.Except.throwError' ("negative: " ++ show n)
+--    | otherwise = 'Control.Monad.State.Strict.modify' (+ n)
+--
+-- runPositiveSum :: ['Int'] -> 'Partial' 'String' 'Int'
+-- runPositiveSum = 'runPartial' (\\n total -> 'Control.Monad.State.Strict.execStateT' (addPositive n) total) 0
+-- @
+--
+--   The following describe outputs of @runPositiveSum@ on some inputs.
+--
+-- @
+-- runPositiveSum [1, 2,  3]    == 'Okay' 6
+-- runPositiveSum [1, 2, -3, 4] == 'Fail' ('Just' 3) "negative: -3"
+-- runPositiveSum []            == 'Okay' 0
+-- @
+runPartial :: (a -> res -> Either err res)  -- ^ A phase.
+           -> res                           -- ^ The state passed from one "thing" to the next, 
+                                            --   which is also the output of the phase.    
+           -> [a]                           -- ^ A list of "things".
+           -> Partial err res
 runPartial step = go
     where
         go r []     = Okay r
@@ -45,42 +74,41 @@ runPartial step = go
             Right s -> go s ts
             Left  e -> Fail (Just r) e
 
--- | Converts a 'Partial' value into an 'Either' value in the expected way.
-toEither :: Partial err res -> Either err res
-toEither (Okay res)   = Right res
-toEither (Fail _ err) = Left err
-
 -- | Extracts the prefix contained within a 'Partial' value.
 prefixOf :: Partial err res -> Maybe res
 prefixOf (Okay res)   = Just res
 prefixOf (Fail pfx _) = pfx
 
--- | A categorization of results. 
+-- | An error that can be incurred due to disabled features.
+--   This is decided by running the corresponding phase on the uppermost layer.
 --
---   'Result' takes an error type @err@, the output type @lyr@ of a phase in the current layer, 
---   and the output type @upp@ of the same phase in the uppermost layer.
-data Result err lyr upp
-    = Accepted    lyr
-        -- ^ The current layer accepted the entirety of the input.
-    | LayerError  err
-        -- ^ The current layer stopped midway with an error, but the uppermost layer accepted the entirety of the input.
-        --   That means that the source of the error was some kind of disabled feature.
-    | Error err (Maybe upp)
-        -- ^ Both the current and uppermost layer stopped midway with an error, so the input must be wrong in some way.
-        --   The error passed into 'Error' is the error emitted by the uppermost layer, alongisde the maximal acceptable prefix
-        --   as decided by the uppermost layer.
+--   'Layered' takes two type parameters. @err@ represents an error type shared by the current and uppermost layer,
+--   while @upp@ represents the output type of the phase executed by the uppermost layer.
+data Layered err upp
+    = LayerError err (Partial err upp)
+        -- ^ A 'LayerError' is emitted when the current layer rejects the input, but the uppermost
+        --   layer was able to get past that point. The fact that the uppermost layer can either succeed
+        --   on the remaining input or error at some later point is captured by the second argument.
+    | Error err
+        -- ^ A simple 'Error' is emitted is the uppermost layer fails at the same point as the current layer
+        --   (or earlier, but impossibly so). This means that the input is invalid regardless of the current layer.
     deriving (Eq, Show)
 
--- | Executes a phase in the current layer. If it fails, then the phase is executed in the uppermost layer to decide what kind of failure occurred.
+-- | Executes a phase in the current layer. 
+--   If it fails, then the phase is executed in the uppermost layer to decide what kind of failure occurred.
+--   Since 'LayerError' depends on the uppermost layer getting past the point of error in the current layer,
+--   'triage' takes a function deciding that (since the notion of "past" might differ across phases).
 --   
 --   'triage' does assume that the uppermost layer never fails earlier than the current layer.
 --   If that assumption is false, then some 'LayerError's might be misreported as 'Error's.
-triage :: (inp -> Partial err lyr) -- ^ A function executing a phase in the current layer.
-       -> (inp -> Partial err upp) -- ^ A function executing the same phase in the uppermost layer.
-       -> inp                      -- ^ The input.
-       -> Result err lyr upp
-triage lyr upp inp = case lyr inp of
-    Okay res   -> Accepted res
-    Fail _ err -> case upp inp of
-        Okay _ -> LayerError err
-        Fail pfx uppErr -> Error uppErr pfx
+triage :: (err -> err -> Maybe err) -- ^ A function @f@ determining whether the uppermost layer got past the current layer's error.
+                                    --   @f err uppErr@ should more or less yield @'Just' uppErr@ if @uppErr@ occurs after @err@.
+       -> Partial err lyr
+       -> Partial err upp
+       -> Partial (Layered err upp) lyr
+triage _ (Okay res) _ = Okay res
+triage after (Fail pfx err) upp = Fail pfx $ case upp of
+    Okay _ -> LayerError err upp
+    Fail uppPfx uppErr -> case after err uppErr of
+        Just uppErr' -> LayerError err (Fail uppPfx uppErr')
+        Nothing      -> Error err
