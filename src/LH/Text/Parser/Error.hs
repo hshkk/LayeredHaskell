@@ -24,6 +24,7 @@ module LH.Text.Parser.Error (
     -- ** Sources of layer-specific errors
     -- | To identify sources of layer-specific syntax errors, note that the parser and AST corresponding to the /uppermost/ layer is used.
     --   This follows from the notion that these errors occur when a layer's parser fails while the uppermost layer's parser succeeds.
+    laterError,
     layerReason, declReason, exprReason, typeReason,
     ) where
 
@@ -72,7 +73,11 @@ data LHsTextError
         --   The (optional) third argument is a previous place in the source alongside a label (see 'prevLabel').
         --   The fourth argument is a list of phrases indicating what was expected to come next (see 'LH.Text.Parser.ExpList.toPhrases').
     | PossibleEq      !LHsSpan !ExpList
-        -- ^ A parse error related to a possible incorrect usage of @'='@ emitted by Happy.
+        -- ^ A parse error related to a possible incorrect usage of @\'=\'@ emitted by Happy.
+        --
+        --   'PossibleEq' is emitted in cases where it can be inferred that @\'=\'@ was probably used mistakenly. (That is, in place of @\'==\'@.)
+        --   This occurs when the erroneous token was 'LHsTkEq' and @\'==\'@ was an expected token. Note that this heuristic does miss some cases where
+        --   'PossibleEq' might apply due to the way Happy decides which tokens were expected. One such case is @x = y = 2@.
     deriving (Eq, Show)
 
 -- | The error code prefix for text-related errors is @T@.
@@ -94,7 +99,7 @@ errorCodePrefix = "T"
 --   +-------------------------------+-----------------------------+
 --   | @T11@                         | Indentation error           |
 --   +-------------------------------+-----------------------------+
---   | @T12@                         | Possible incorrect @\'==\'@ |
+--   | @T12@                         | Possible incorrect @\'=\'@  |
 --   +-------------------------------+-----------------------------+
 --   | __Layer-specific errors (@T90@-@T99@)__                     |
 --   +-------------------------------+-----------------------------+
@@ -228,6 +233,19 @@ instance LHsError (Layered LHsTextError Upp.LHsProg) where
             uppAst = fromMaybe Seq.empty (prefixOf upp)
             (label, fix) = layerReason err uppAst
             suff = isJust (fst (layerReason err Seq.empty))
+
+-------------------------------------------------------------------------------
+-- Sources of layer-specific errors
+
+-- | Produces the uppermost parser's error if it occurs /after/ the enabled layer's error.
+--   This is called when the uppermost parser got past the token the enabled layer rejected,
+--   but it errored for some different reason at a later point.
+laterError :: LHsTextError    -- ^ The lower layer's error.
+           -> LHsTextError    -- ^ The uppermost layer's error.
+           -> Maybe LHsTextError
+laterError (ParseError (LHsSpan s _) _ _ _) (ParseError usp@(LHsSpan u _) tok prev _)
+    | u > s = Just (ParseError usp tok prev [])
+laterError _ _ = Nothing
 
 -- | Attempts to identify the source of a 'LayerError' (and thus a 'ParseError'), producing a label and a possible fix.
 --
