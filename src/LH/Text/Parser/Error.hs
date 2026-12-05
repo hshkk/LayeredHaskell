@@ -78,7 +78,7 @@ data LHsTextError
         --   'PossibleEq' is emitted in cases where it can be inferred that @\'=\'@ was probably used mistakenly. (That is, in place of @\'==\'@.)
         --   This occurs when the erroneous token was 'LHsTkEq' and @\'==\'@ was an expected token. Note that this heuristic does miss some cases where
         --   'PossibleEq' might apply due to the way Happy decides which tokens were expected. One such case is @x = y = 2@.
-    deriving (Eq, Show)
+    deriving (Eq, Show, Read)
 
 -- | The error code prefix for text-related errors is @T@.
 errorCodePrefix :: Text

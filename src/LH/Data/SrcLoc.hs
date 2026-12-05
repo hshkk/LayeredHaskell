@@ -25,8 +25,9 @@ module LH.Data.SrcLoc (
     L (..)
     ) where
 
-import Data.Foldable (foldl')
-import Data.Sequence (Seq)
+import Data.Bifunctor (first)
+import Data.Foldable  (foldl')
+import Data.Sequence  (Seq)
 
 import LH.Text.Token (LHsToken)
 
@@ -38,7 +39,7 @@ data LHsPos = LHsPos
     { posLine :: !Int      -- ^ A line.
     , posCol  :: !Int      -- ^ A column.
     }
-    deriving (Eq, Ord, Show)
+    deriving (Eq, Ord, Show, Read)
 
 -------------------------------------------------------------------------------
 -- Source spans
@@ -49,7 +50,7 @@ data LHsSpan = LHsSpan
     { spanStart :: !LHsPos    -- ^ The start, inclusive.
     , spanEnd   :: !LHsPos    -- ^ The end, exclusive.
     }
-    deriving (Eq, Show)
+    deriving (Eq, Show, Read)
 
 -- | A token paired with its span in the source.
 data LHsLexeme = LHsLexeme !LHsSpan !LHsToken
@@ -109,3 +110,8 @@ instance Ord a => Ord (L a) where
 -- | @'show' (x :: 'L' a) = 'show' ('un' x)@.
 instance Show a => Show (L a) where
     showsPrec d = showsPrec d . un
+
+-- | @'read' (x :: 'L' a) = 'read' ('un' x)@, where @'loc' x = 'LHsSpan' ('LHsPos' 0 0) ('LHsPos' 0 0)@.
+instance Read a => Read (L a) where
+    readsPrec d = map (first (L emptySpan)) . readsPrec d
+        where emptySpan = LHsSpan (LHsPos 0 0) (LHsPos 0 0)

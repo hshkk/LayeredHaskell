@@ -31,21 +31,18 @@ data LHsExpr
     = LHsLam (Seq (L LHsPat)) (L LHsExpr)     -- ^ A lambda abstraction.
     | LHsBin  LHsBin (L LHsExpr) (L LHsExpr)  -- ^ A binary operation.
     | LHsPre  LHsBin                          -- ^ A binary operator written in prefix form.
-    deriving (Eq, Show)
 
 -- | A binary operator.
 data LHsBin
     = LHsFunApp                       -- ^ Function application.
     | LHsFunComp                      -- ^ Function composition.
-    deriving (Eq, Show)
+    deriving (Eq, Show, Read)
 
 -- | A pattern.
 data LHsPat
     = LHsPVar Id                      -- ^ A pattern variable.
     | LHsPWild                        -- ^ The wildcard pattern.
-    deriving (Eq, Show)
 
 -- | A type.
 data LHsType
     = LHsTyFn (L LHsType) (L LHsType) -- ^ A function type.
-    deriving (Eq, Show)
