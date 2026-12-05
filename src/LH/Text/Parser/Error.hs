@@ -151,13 +151,11 @@ instance LHsError LHsTextError where
                         Just $ possibleFix "use only ASCII characters in program text\n"
                             <> reason "outside of comments, Layered Haskell does not support Unicode symbols"
                     | bad == "!=" = 
-                        Just $ possibleFix ("maybe you meant" <+> quotes "/=" <> "?\n")
-                            <> reason ("Layered Haskell uses" <+> quotes "/=" <+> "for inequality, not" <+> quotes "!=")
+                        Just $ maybeYouMeant (quotes "/=") `since` usesForNot (quotes "/=") "inequality" (quotes "!=")
                     | bad == "\\=" = 
-                        Just $ possibleFix ("maybe you meant" <+> quotes "/=" <> "?\n")
-                            <> reason ("Layered Haskell uses" <+> quotes "/=" <+> "for inequality, not" <+> quotes "\\=")
+                        Just $ maybeYouMeant (quotes "/=") `since` usesForNot (quotes "/=") "inequality" (quotes "\\=")
                     | bad == "=>" = 
-                        Just $ possibleFix ("maybe you meant" <+> quotes "->" <> "?")
+                        Just $ maybeYouMeant (quotes "->")
                     | bad == "{" = 
                         Just $ reason "Layered Haskell doesn't use braces"
                     | bad == "}" = 
@@ -171,8 +169,7 @@ instance LHsError LHsTextError where
                         Just $ possibleFix "use single quotes only as part of a variable or constructor name\n"
                             <> reason "Layered Haskell does not support character literals"
                     | bad == "&" = 
-                        Just $ possibleFix ("maybe you meant" <+> quotes "&&" <> "?\n")
-                            <> reason ("Layered Haskell uses" <+> quotes "&&" <+> "for logical AND, not" <+> quotes "&")
+                        Just $ maybeYouMeant (quotes "&&") `since` usesForNot (quotes "&&") "logical AND" (quotes "&")
                     | otherwise = Nothing
     buildError file err@(UnclosedComment pos) =
         errataSimple
@@ -208,14 +205,13 @@ instance LHsError LHsTextError where
         where
             exl = "expected" <+> Text.intercalate " or " exs
             possibleEqHint = 
-                Just $ possibleFix ("maybe you meant" <+> quotes "==" <> "?\n")
-                    <> reason ("Layered Haskell uses" <+> quotes "==" <+> "for equality, not" <+> quotes "=")
+                Just $ maybeYouMeant (quotes "==") `since` usesForNot (quotes "==") "equality" (quotes "=")
 
 -- | Labels for unexpected tokens in 'ParseError's.
 parseErrorLabel :: LHsToken -> Label
 parseErrorLabel LHsTkVSemi  = "a new definition starts here, but the previous one is incomplete"
 parseErrorLabel LHsTkVClose = "something before this is incomplete"
-parseErrorLabel _           = "this was not expected here"
+parseErrorLabel _           = unexpected
 
 -- | The wording for /layer-specific/ syntax errors are mostly defined within this instance.
 instance LHsError (Layered LHsTextError Upp.LHsProg) where
@@ -226,7 +222,7 @@ instance LHsError (Layered LHsTextError Upp.LHsProg) where
             ParseError sp _ _ _ ->
                 errataSimple
                     (Just $ errorCodeWith lyrErr <+> "Layer-specific syntax error")
-                    (underline file sp (fromMaybe "this was not expected here" label))
+                    (underline file sp (fromMaybe unexpected label))
                     fix
             _ -> buildError file err
         where
@@ -256,11 +252,11 @@ layerReason :: LHsTextError -> Seq (L Upp.LHsDecl) -> (Maybe Label, Maybe Possib
 layerReason (ParseError (LHsSpan start _) bad _ _) decls
     -- If the token alone is sufficient to identify the issue...
     | Just why <- explain =
-        ( Just ("the use of" <+> qbad <+> "is not enabled")
-        , Just (possibleFix (rmv <> "\n") <> reason (qbad <+> why)) )
-    | isKeyword  bad   = (Just ("keyword"  <+> qbad <+> "is not enabled"), Just (possibleFix rmv))
+        ( Just (isNotEnabled ("the use of" <+> bad'))
+        , Just (possibleFix fix `since` (bad' <+> why)) )
+    | isKeyword  bad   = (Just (isNotEnabled ("keyword"  <+> bad')), Just (possibleFix fix))
     | isOperator bad
-    , Nothing <- label = (Just ("operator" <+> qbad <+> "is not enabled"), Just (possibleFix rmv))
+    , Nothing <- label = (Just (isNotEnabled ("operator" <+> bad')), Just (possibleFix fix))
     -- Otherwise, we search the rest of the AST to figure out what went wrong.
     | otherwise        = (label, possibleFix "remove that or switch to a layer enabling it" <$ label)
         -- Note that (<$) is just a shortcut for the following.
@@ -269,35 +265,35 @@ layerReason (ParseError (LHsSpan start _) bad _ _) decls
         --     Nothing -> Nothing
     where
         label = asum (fmap (declReason start) decls)
-        qbad = quotes (pprToken bad)
-        rmv  = "remove all instances of" <+> qbad <+> "or switch to a layer enabling it"
+        bad' = quotes (pprToken bad)
+        fix  = "remove all instances of" <+> bad' <+> "or switch to a layer enabling it"
         -- Explains tokens whose purpose might not be obvious to students.
         explain = case bad of
-            LHsTkLam   -> Just "begins a lambda (i.e., an anonymous function), but it isn't enabled in every layer"
-            LHsTkArrow -> Just "is used in function definitions, but it isn't enabled in every layer"
-            LHsTkPipe  -> Just "separates definitions in a data declaration, but it isn't enabled in every layer"
+            LHsTkLam   -> Just (butNotAlwaysEnabled "begins a lambda (i.e., an anonymous function)")
+            LHsTkArrow -> Just (butNotAlwaysEnabled "is used in function definitions")
+            LHsTkPipe  -> Just (butNotAlwaysEnabled "separates definitions in a data declaration")
             _          -> Nothing
 layerReason _ _ = (Nothing, Nothing)
 
 -- | Searches a declaration for the source of a 'LayerError' beginning at the given position.
 declReason :: LHsPos -> L Upp.LHsDecl -> Maybe Label
 declReason pos (L _ d) = case d of
-    Upp.LHsEqn  _ ps  e  -> firstAt pos ps "patterns are not enabled" <|> exprReason pos e
+    Upp.LHsEqn  _ ps  e  -> firstAt pos ps (areNotEnabled "patterns") <|> exprReason pos e
     Upp.LHsSig  _ t      -> typeReason pos t
-    Upp.LHsType _ tvs t  -> firstAt pos tvs "type parameters are not enabled" <|> typeReason pos t
+    Upp.LHsType _ tvs t  -> firstAt pos tvs (areNotEnabled "type parameters") <|> typeReason pos t
     -- We don't have a feature for constructor fields, so we only need to search through the types.
     Upp.LHsData _ tvs cs ->
-            firstAt pos tvs "type parameters are not enabled" 
+            firstAt pos tvs (areNotEnabled "type parameters") 
         <|> asum (fmap (\(_, fs) -> asum (fmap (typeReason pos) fs)) cs)
 
 -- | Searches an expression for the source of a 'LayerError' beginning at the given position.
 exprReason :: LHsPos -> L Upp.LHsExpr -> Maybe Label
 exprReason pos (L (LHsSpan s n) e) = case e of
-    Upp.LHsInt _ | s == pos -> Just "integer literals are not enabled"
+    Upp.LHsInt _ | s == pos -> Just (areNotEnabled "integer literals")
     Upp.LHsList xs
-        | s == pos  -> Just "lists are not enabled"
+        | s == pos  -> Just (areNotEnabled "lists")
         | otherwise -> asum (fmap (exprReason pos) xs)
-    Upp.LHsTuple xs  -> between pos xs "tuples are not enabled" <|> asum (fmap (exprReason pos) xs)
+    Upp.LHsTuple xs  -> between pos xs (areNotEnabled "tuples") <|> asum (fmap (exprReason pos) xs)
     Upp.LHsLet ds b  -> asum (fmap (declReason pos) ds) <|> exprReason pos b
     Upp.LHsApp f x   -> exprReason pos f <|> exprReason pos x
     Upp.LHsPre _ | s <= pos && pos <= n -> 
@@ -317,18 +313,18 @@ exprReason pos (L (LHsSpan s n) e) = case e of
 typeReason :: LHsPos -> L Upp.LHsType -> Maybe Label
 typeReason pos (L (LHsSpan s _) t) = case t of
     Upp.LHsTyVar _
-        | s == pos    -> Just "type variables are not enabled"
+        | s == pos    -> Just (areNotEnabled "type variables")
     Upp.LHsTyList x
-        | s == pos    -> Just "list types are not enabled"
+        | s == pos    -> Just (areNotEnabled "list types")
         | otherwise   -> typeReason pos x
     Upp.LHsTyTuple xs -> 
-        between pos xs "tuple types are not enabled" <|> asum (fmap (typeReason pos) xs)
+        between pos xs (areNotEnabled "tuple types") <|> asum (fmap (typeReason pos) xs)
     Upp.LHsTyFn a b   -> typeReason pos a <|> typeReason pos b
     Upp.LHsTyCon _ as ->
         let firstAtTyCon =
                 firstAtWith $ \x -> case x of
-                    Upp.LHsTyVar _ -> "type variables are not enabled"
-                    _              -> "type arguments are not enabled"
+                    Upp.LHsTyVar _ -> areNotEnabled "type variables"
+                    _              -> areNotEnabled "type arguments"
         in firstAtTyCon pos as <|> asum (fmap (typeReason pos) as)
     _ -> Nothing
 

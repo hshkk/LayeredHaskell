@@ -31,6 +31,7 @@ The following (somewhat contrived) example illustrates its use on two Haskell fi
 > module LH.Feature.Basic where
 >
 > data Expr = Add Expr Expr
+>           | Neg Expr                    -- could be omitted if F2 'LHMake.Data.Feature.dependsOn' F1
 > 
 > eval :: Expr -> Int
 > eval (Neg e)     = eval (Add (Lit 0) e)
@@ -39,7 +40,9 @@ The following (somewhat contrived) example illustrates its use on two Haskell fi
 > -- F2/Basic.hs --> F1/Basic.hs
 > module LH.Feature.Basic where
 >
-> data Expr = Lit Int | Add Expr Expr
+> data Expr = Lit Int 
+>           | Neg Expr 
+>           | Add Expr Expr
 > 
 > eval :: Expr -> Int
 > eval (Lit n) = n                        -- from F1

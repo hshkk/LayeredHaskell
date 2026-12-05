@@ -37,7 +37,7 @@ newtype LHsInterpError = LHsInterpError ()
 
 -- | The interpreter monad.
 --
---   'LHsEnv', which comes from superimposed source files, maps variables to values.
+--   'LHsEnv', which comes from superimposed source files, maps variables ('Id') to values ('LHsVal').
 newtype LHsInterp a = LHsInterp (StateT LHsEnv (Either LHsInterpError) a)
     deriving (Functor, Applicative, Monad, MonadState LHsEnv, MonadError LHsInterpError)
 

@@ -37,7 +37,7 @@ newtype LHsTCError = LHsTCError ()
 
 -- | The typechecker monad.
 --
---   'LHsTEnv', which comes from superimposed source files, maps variables to types.
+--   'LHsTEnv', which comes from superimposed source files, maps variables ('Id') to types ('LHsType').
 newtype LHsTC a = LHsTC (StateT LHsTEnv (Either LHsTCError) a)
     deriving (Functor, Applicative, Monad, MonadState LHsTEnv, MonadError LHsTCError)
 
