@@ -9,12 +9,12 @@ License     : MIT
 Maintainer  : kimhang@oregonstate.edu
 Stability   : experimental
 
-This module provides a set of convenient definitions for formatting 'Data.Text' values. 
+This module provides a set of convenient definitions for formatting 'Data.Text' values.
 -}
 {-# LANGUAGE OverloadedStrings #-}
 module LH.Text.Pretty (
     -- * Formatting
-    (<+>), quotes
+    (<+>), (<&>), quotes
     ) where
 
 import Data.Text (Text)
@@ -28,3 +28,9 @@ infixr 6 <+>
 -- | Concatenates two 'Text' values together with a space in between.
 (<+>) :: Text -> Text -> Text
 a <+> b = a <> " " <> b
+
+infixr 5 <&>
+
+-- | Separates two 'Text' values with a newline.
+(<&>) :: Text -> Text -> Text
+a <&> b = a <> "\n" <> b

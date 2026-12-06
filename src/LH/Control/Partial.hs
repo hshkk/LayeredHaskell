@@ -33,7 +33,7 @@ data Partial err res
     | Fail (Maybe res) err
         -- ^ The phase stopped midway with an error. The first argument contains the maximal acceptable prefix of the input.
         --   If the prefix is 'Nothing', then no prefix of the input was acceptable, not even an empty one!
-    deriving (Eq, Show)
+    deriving (Eq, Show, Read)
 
 -- | Runs a phase over a list of "things" (i.e., meaningful sections of the input, like a declaration), 
 --   stopping at the first one that causes an error. 
@@ -101,7 +101,7 @@ data Layered err upp
     | Error err
         -- ^ A simple 'Error' is emitted if the uppermost layer fails at the same point as the current layer
         --   (or earlier, but impossibly so). This means that the input is invalid regardless of the current layer.
-    deriving (Eq, Show)
+    deriving (Eq, Show, Read)
 
 -- | Executes a phase in the current layer. 
 --   If it fails, then the phase is executed in the uppermost layer to decide what kind of failure occurred.

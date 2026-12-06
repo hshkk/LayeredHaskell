@@ -23,9 +23,6 @@ import Happy.Grammar.ExpressionWithHole (ExpressionWithHole(..))
 
 -- | The @happy-lib@ library exposes a function for pretty-printing abstract syntax, but it doesn't include any Haskell.
 --   Since we need to generate /complete/ Happy files, we define our own Happy pretty-printer.
---
---   Currently, the 'pprHappy' function automatically inserts the @-XOverloadedStrings@ extension, 
---   since pragma information is omitted from the header.
 pprHappy :: BookendedAbsSyn -> String
 pprHappy (BookendedAbsSyn options header (AbsSyn directives rules) footer) =
     concat

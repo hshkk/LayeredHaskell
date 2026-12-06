@@ -45,7 +45,7 @@ type LHsProg = Seq (L LHsDecl)
 data LHsDecl
     = LHsEqn  Id (Seq (L LHsPat)) (L LHsExpr) -- ^ An equation.
     | LHsSig  Id (L LHsType)                  -- ^ A type signature.
-    deriving (Eq, Show)
+    deriving (Eq, Show, Read)
 
 -- | An expression.
 data LHsExpr
@@ -53,13 +53,13 @@ data LHsExpr
     | LHsCon Id                               -- ^ A constructor.
     | LHsApp (L LHsExpr) (L LHsExpr)          -- ^ An application.
     | LHsLet (Seq (L LHsDecl)) (L LHsExpr)    -- ^ A @let@ expression.
-    deriving (Eq, Show)
+    deriving (Eq, Show, Read)
 
 -- | A value.
 data LHsVal
     = LHsVCon Id (Seq LHsVal)                 -- ^ A constructor.
     | LHsClos LHsEnv (L LHsExpr)              -- ^ A closure (a pair of an environment and an expression), implementing lexical scoping.
-    deriving (Eq, Show)
+    deriving (Eq, Show, Read)
 
 {-# WARNING LHsType "E has no accessible patterns. The following is only used when F is enabled." #-}
 -- | A pattern.
@@ -68,7 +68,7 @@ data LHsPat
                                               --   The parser for E explicitly does not parse this,
                                               --   but it must be included since B and D need not be enabled alongside F,
                                               --   which does provide patterns in equations.
-    deriving (Eq, Show)
+    deriving (Eq, Show, Read)
 
 -- {-# WARNING LHsType "E has no types. It must be accompanied by B or D." #-}
 -- -- | A type.

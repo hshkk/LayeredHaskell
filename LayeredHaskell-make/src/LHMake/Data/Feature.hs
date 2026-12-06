@@ -475,7 +475,7 @@ layers = do
 
 -- | Generates and prints a list of all possible (non-redundant) layers from the features in the 'registry', 
 --   with dependencies and implications automatically resolved.
---   Dependencies that must be manually enabled are printed in color.
+--   Features that must be manually enabled are printed in color.
 generate :: IO ()
 generate = do
     putStrLn $ infoLabel "Listing all (non-redundant) layers..."
@@ -498,7 +498,7 @@ generateLayers =
 -------------------------------------------------------------------------------
 -- Dependencies
 
--- | A dependency is expressed as a (positive) Boolean formula of feature names.
+-- | A dependency is expressed as a positive Boolean formula of feature names.
 data Dependency
     = None                -- ^ A dependency that can always be satisfied.
     | Has FeatureName     -- ^ A dependency on a single feature.
