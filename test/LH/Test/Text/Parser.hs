@@ -8,6 +8,7 @@ import Control.Monad    (forM, forM_, unless, void)
 import Data.Foldable    (foldrM)
 import Data.Sequence    (Seq)
 import Data.Text        (Text)
+import Data.Vector      (Vector, (!))
 import System.Directory
 import System.Exit      (ExitCode (..))
 import System.FilePath
@@ -17,6 +18,7 @@ import System.Process   (readProcessWithExitCode)
 import Test.Hspec
 
 import qualified Data.Sequence as Seq
+import qualified Data.Vector   as Vec (fromList)
 
 import LH.Control.Partial   (Partial (..), Layered (..))
 import LH.Data.SrcLoc       
@@ -51,7 +53,7 @@ spec = case allTests of
                     case inp of
                         ParseResult desc _ ex ->
                             it desc $ \outs ->
-                                T (read (outs !! i)) `shouldBe` ex
+                                T (read (outs ! i)) `shouldBe` ex
 
 -- A wrapper for the result of 'triage',
 -- specifically to define a special version of equality.
@@ -76,17 +78,15 @@ withLexer k = withSystemTempDirectory "LayeredHaskell-lexer" $ \dir -> do
 
 -- Generates the source files for a layer.
 -- The tests then operate on a temporary directory.
-withBuild :: Layer -> [TestInput] -> ActionWith [String] -> ActionWith FilePath
+withBuild :: Layer -> [TestInput] -> ActionWith (Vector String) -> ActionWith FilePath
 withBuild names inps tests lexerDir = withSystemTempDirectory "LayeredHaskell-test" $ \dir -> do
     superimpose names dir
     superimposeUpp dir
     compile dir dir ".y" $ \inp out ->
         run "happy" [inp, "-o", out]
-    _ <- run "cabal"
-        [ "exec", "--", "ghc", "-O0", "-j", "-w", "-hide-package", "LayeredHaskell"
-        , "-i" ++ dir, "-i" ++ lexerDir, "-isrc", "-outputdir", dir </> "build"
-        , "-o", dir </> "driver" <.> exeExtension
-        , "test/LH/Test/Text/Parser/Driver.hs" ]
+    _ <- cabalExecWith "parser" dir ("Text" </> "Parser")
+    -- _ <- cabalExecWith "interp" dir "Interpreter"
+    -- _ <- cabalExecWith "tc"     dir "Typechecker"
     -- TODO: This pattern should be generalized in anticipation of typechecker and interpreter tests.
     --       (The lambda only matches on ParseResult, so it'll error when the TestInput datatype is extended.)
     files <- forM (zip [0..] inps) $ \(i, ParseResult _ src _) -> do
@@ -95,10 +95,20 @@ withBuild names inps tests lexerDir = withSystemTempDirectory "LayeredHaskell-te
         writeFile file src
         return file
     -- Now, we can run the driver file, which prints the results corresponding to inps.
-    out <- run (dir </> "driver") files
+    out <- run (dir </> "parser") files
     -- We can then convert that over to a list of strings, which is indexed in the ParseResult case in spec.
-    tests (lines out)
+    tests (Vec.fromList (lines out))
+    where 
+        cabalExecWith driver dir testDir =
+            run "cabal"
+                [ "exec", "--", "ghc", "-O0", "-j", "-w", "-hide-package", "LayeredHaskell"
+                , "-i" ++ dir, "-i" ++ lexerDir, "-isrc", "-outputdir", dir </> "build"
+                , "-o", dir </> driver <.> exeExtension
+                , "test" </> "LH" </> "Test" </> testDir </> "Driver" <.> "hs" ]
 
+-- Finds every file with the given extension under 'from', then applies a
+-- function 'k' to each file. (This is used for compiling Alex and Happy files.) 
+-- The output is a Haskell file at the same relative path under 'to'.
 compile :: FilePath -> FilePath -> String -> (FilePath -> FilePath -> IO a) -> IO ()
 compile from to ext k = do
     inps <- fmap (filter ((== ext) . takeExtension)) (listFilesRecursive from)
@@ -131,6 +141,10 @@ run exe args = do
 data TestInput 
     = ParseResult String String (T LHsTextError LHsProg) 
         -- <descriptor> <text to parse> <expected result>
+    -- | TCResult String String (T () ())
+    --     -- <descriptor> <text to typecheck> <expected result>
+    -- | InterpResult String String (T () ())
+    --     -- <descriptor> <text to evaluate> <expected result>
     deriving Eq
 
 instance Superimposable TestInput
