@@ -77,7 +77,7 @@ library
     exposed-modules:
         LH.Control.Partial
         LH.Data.Error
-        LH.Data.Error.Combinators
+        LH.Data.Error.Pretty
         LH.Data.SrcLoc
         LH.Feature.AbsSyn
         LH.Feature.Parser
@@ -191,6 +191,7 @@ test-suite LayeredHaskell-test
         , LayeredHaskell
         , LayeredHaskell-make:LayeredHaskell-make
         , base        ^>=4.18.3.0
+        , containers  ^>=0.6.7
         , directory   ^>=1.3.8
         , filepath    ^>=1.4.301
         , hspec       ^>=2.11.18

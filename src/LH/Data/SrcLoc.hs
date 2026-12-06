@@ -16,7 +16,7 @@ module LH.Data.SrcLoc (
     -- * Source positions
     LHsPos (..), 
     -- * Source spans
-    LHsSpan (..),
+    LHsSpan (..), emptySpan,
     -- ** Lexemes
     LHsLexeme (..),
     -- ** Joining spans
@@ -51,6 +51,10 @@ data LHsSpan = LHsSpan
     , spanEnd   :: !LHsPos    -- ^ The end, exclusive.
     }
     deriving (Eq, Show, Read)
+
+-- | > emptySpan == LHsSpan (LHsPos 0 0) (LHsPos 0 0)
+emptySpan :: LHsSpan
+emptySpan = LHsSpan (LHsPos 0 0) (LHsPos 0 0)
 
 -- | A token paired with its span in the source.
 data LHsLexeme = LHsLexeme !LHsSpan !LHsToken
@@ -114,4 +118,3 @@ instance Show a => Show (L a) where
 -- | @'read' (x :: 'L' a) = 'read' ('un' x)@, where @'loc' x = 'LHsSpan' ('LHsPos' 0 0) ('LHsPos' 0 0)@.
 instance Read a => Read (L a) where
     readsPrec d = map (first (L emptySpan)) . readsPrec d
-        where emptySpan = LHsSpan (LHsPos 0 0) (LHsPos 0 0)

@@ -44,7 +44,7 @@ import LH.Control.Partial
     (Partial (..), prefixOf, Layered (..))
 import LH.Data.Error
 import LH.Data.SrcLoc 
-    (LHsPos (..), LHsSpan (..), L(..))
+    (LHsPos (..), LHsSpan (..), L (..), Spannable (..))
 import LH.Text.Parser.Brackets (LHsBracket(LHsBracket), pprOpenBracketType)
 import LH.Text.Pretty
     ((<+>), quotes)
@@ -79,6 +79,12 @@ data LHsTextError
         --   This occurs when the erroneous token was 'LHsTkEq' and @\'==\'@ was an expected token. Note that this heuristic does miss some cases where
         --   'PossibleEq' might apply due to the way Happy decides which tokens were expected. One such case is @x = y = 2@.
     deriving (Eq, Show, Read)
+
+instance Spannable LHsTextError where
+    toSpan (LexicalError pos _)  = spanFrom pos 0
+    toSpan (UnclosedComment pos) = spanFrom pos 0
+    toSpan (ParseError sp _ _ _) = sp
+    toSpan (PossibleEq sp _)     = sp
 
 -- | The error code prefix for text-related errors is @T@.
 errorCodePrefix :: Text

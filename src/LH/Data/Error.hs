@@ -24,7 +24,7 @@ module LH.Data.Error (
     -- | The following functions are intended to be used alongside 'underline' and 'underlines'.
     spanFrom, truncateSpan,
     -- * Formatting errors
-    module LH.Data.Error.Combinators
+    module LH.Data.Error.Pretty
     ) where
 
 import Data.Text (Text)
@@ -36,7 +36,7 @@ import qualified Data.Text      as Text
 import qualified Data.Text.IO   as Text (putStrLn)
 import qualified Data.Text.Lazy as LazyText
 
-import LH.Data.Error.Combinators
+import LH.Data.Error.Pretty
 import LH.Data.SrcLoc (LHsPos (..), LHsSpan (..))
 import LH.Text.Pretty ((<+>))
 

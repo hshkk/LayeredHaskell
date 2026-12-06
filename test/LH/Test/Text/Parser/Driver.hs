@@ -15,14 +15,15 @@ import LH.Text.Parser.Error (laterError)
 
 import qualified LH.Feature.Upp.Parser as Upp (parseProgram)
 
--- | Takes a single filepath, parses it, and prints the AST/error.
+-- | Takes a number of filepaths, parses the contents, and prints the ASTs/errors each on their own line.
 main :: IO ()
 main = do
     files <- getArgs
     case files of
-        [file] -> do
-            src <- Text.readFile file
-            case triage laterError (parseProgram src) (Upp.parseProgram src) of
-                Okay ast   -> print ast
-                Fail _ err -> print err
-        _ -> die "1 filepath expected"
+        [] -> die "at least 1 filepath expected"
+        _  -> mapM_ parseFile files
+
+parseFile :: FilePath -> IO ()
+parseFile file = do
+    src <- Text.readFile file
+    print (triage laterError (parseProgram src) (Upp.parseProgram src))

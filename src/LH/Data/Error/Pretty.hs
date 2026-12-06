@@ -1,5 +1,5 @@
 {- |
-Module      : LH.Data.Error.Combinators
+Module      : LH.Data.Error.Pretty
 Description : Formatting error messages.
 Copyright   : (c) Hangil Kim, 2026
                   Kairon Johnson, 2026
@@ -12,7 +12,7 @@ Stability   : experimental
 This module provides a number of type synonyms and helper functions to aid in the construction of error messages.
 -}
 {-# LANGUAGE OverloadedStrings #-}
-module LH.Data.Error.Combinators (
+module LH.Data.Error.Pretty (
     -- * Error codes
     ErrorCode, LHsHasErrorCode (..), errorCode,
     -- * Labels
@@ -30,7 +30,7 @@ module LH.Data.Error.Combinators (
     usesForNot
     ) where
 
-import Data.Text (Text)
+import Data.Text      (Text)
 
 import LH.Text.Pretty ((<+>), (<&>))
 
@@ -43,7 +43,7 @@ type ErrorCode = Text
 -- | A type that can be displayed as an error code.
 class LHsHasErrorCode a where
     -- | Creates an error code for an error.
-    errorCodeWith   :: a -> ErrorCode
+    errorCodeWith :: a -> ErrorCode
 
 -- | Formats an error code with a prefix.
 errorCode :: Text -- ^ A prefix, typically one or two characters.

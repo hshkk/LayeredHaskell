@@ -49,8 +49,8 @@ module LH.Feature.Parser (
     ')'     { LHsLexeme _ LHsTkRParen  }
 
 %right    'else'
-%left     '||'
-%left     '&&'
+%right    '||'
+%right    '&&'
 %nonassoc '==' '/='
 %nonassoc '<' '>' '<=' '>='
 %left     '+' '-'
