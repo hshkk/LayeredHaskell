@@ -96,7 +96,7 @@ data LHsToken
     ---------------------------------------------------------------------------
     -- End-of-file
     | LHsTkEOF             -- ^ The token indicating end-of-file (EOF).
-    deriving (Eq, Show)
+    deriving (Eq, Show, Read)
 
 -- | Pretty-prints a token. 
 --   Note that virtual tokens and 'LHsTkEOF' are pretty-printed as the empty string.

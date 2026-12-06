@@ -31,6 +31,7 @@ The following (somewhat contrived) example illustrates its use on two Haskell fi
 > module LH.Feature.Basic where
 >
 > data Expr = Add Expr Expr
+>           | Neg Expr                    -- could be omitted if F2 'LHMake.Data.Feature.dependsOn' F1
 > 
 > eval :: Expr -> Int
 > eval (Neg e)     = eval (Add (Lit 0) e)
@@ -39,7 +40,9 @@ The following (somewhat contrived) example illustrates its use on two Haskell fi
 > -- F2/Basic.hs --> F1/Basic.hs
 > module LH.Feature.Basic where
 >
-> data Expr = Lit Int | Add Expr Expr
+> data Expr = Lit Int 
+>           | Neg Expr 
+>           | Add Expr Expr
 > 
 > eval :: Expr -> Int
 > eval (Lit n) = n                        -- from F1
@@ -170,9 +173,9 @@ instance Identifiable (H.Match ann) where
 
 -- | Identifiers for module pragmas.
 data PragmaId ann
-    = Extension (Ann H.Name ann)         -- ^ A @LANGUAGE@ pragma.
-    | Options   (Maybe H.Tool) [String]        -- ^ An @OPTIONS@ pragma, such as @OPTIONS_GHC@.
-    | Annotated (Ann H.ModulePragma ann) -- ^ An @ANN@ pragma, identified by its contents.
+    = LANGUAGE (Ann H.Name ann)          -- ^ A @LANGUAGE@ pragma.
+    | OPTIONS  (Maybe H.Tool) [String]   -- ^ An @OPTIONS@ pragma, such as @OPTIONS_GHC@.
+    | ANN      (Ann H.ModulePragma ann)  -- ^ An @ANN@ pragma, identified by its contents.
     deriving Eq
 
 -- | Splits a @LANGUAGE@ pragma holding several extensions into one pragma per extension.
@@ -186,11 +189,11 @@ flattenPragmas pragma                     = [pragma]
 instance Superimposable (H.ModulePragma ann)
 
 instance Identifiable (H.ModulePragma ann) where
-    type Identifier (H.ModulePragma ann) = PragmaId ann
-    identify (H.LanguagePragma _ [name])  = Right (Extension (Ann name))
-    identify (H.LanguagePragma _ _)       = Left "Cannot merge a LANGUAGE pragma that holds several extensions"
-    identify (H.OptionsPragma _ tool opt) = Right (Options tool (words opt))
-    identify pragma@(H.AnnModulePragma _ _) = Right (Annotated (Ann pragma))
+    type Identifier (H.ModulePragma ann)    = PragmaId ann
+    identify (H.LanguagePragma _ [name])    = Right (LANGUAGE (Ann name))
+    identify (H.LanguagePragma _ _)         = Left "Cannot merge a LANGUAGE pragma that holds several extensions"
+    identify (H.OptionsPragma _ tool opt)   = Right (OPTIONS tool (words opt))
+    identify pragma@(H.AnnModulePragma _ _) = Right (ANN (Ann pragma))
 
 -- Modules --------------------------------------------------------------------
 
@@ -481,7 +484,6 @@ flattenTokens = (=<<) flattenToken
 --   ==== __Precedences__
 --
 --   Tokens where superimposition diverges from GHC are marked with a @!@.
---   There is currently only one such precedence level.
 --
 --   > LAM                0
 --   > 'in'               1
@@ -494,7 +496,7 @@ flattenTokens = (=<<) flattenToken
 --   > ':' '++'           8
 --   > '+' '-'            9
 --   > '*'               10
---   > NEG               11
+--   > NEG               11 !
 --   > '.' '!!'          12 !
 precs :: Map String Int
 precs = Map.fromList

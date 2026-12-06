@@ -15,14 +15,15 @@ arbitrary errors to be classified as layer-specific errors.
 -}
 module LH.Control.Partial (
     -- * Partial execution
-    Partial (..), runPartial,
+    Partial (..), 
+    runPartial, runPartial',
     -- ** Prefix extraction
     prefixOf,
-    -- * Results
+    -- * Layer-specific errors
     Layered (..), triage
     ) where
 
-import Data.Foldable (toList)
+import LH.Data.SrcLoc (Spannable (..))
 
 -- | Represents the outcome of running the parser, typechecker, and interpreter (which we'll succinctly call a /phase/) in a way that can stop midway.
 --
@@ -33,10 +34,10 @@ data Partial err res
     | Fail (Maybe res) err
         -- ^ The phase stopped midway with an error. The first argument contains the maximal acceptable prefix of the input.
         --   If the prefix is 'Nothing', then no prefix of the input was acceptable, not even an empty one!
-    deriving (Eq, Show)
+    deriving (Eq, Show, Read)
 
 -- | Runs a phase over a list of "things" (i.e., meaningful sections of the input, like a declaration), 
---   stopping at the first one that causes an error. 
+--   stopping at the first one that causes an error. 'runPartial' is lazy in the state. 
 --
 --   Note that even if the result is a 'Fail', there will always be a maximal acceptable prefix of the input (the extreme case being when the prefix is none of the input).
 --   So, its first argument will always be a 'Just'; in the extreme case the result of 'runPartial' is @'Fail' ('Just' st) err@, where @st@ is the initial state.
@@ -76,11 +77,22 @@ runPartial :: Foldable t
            -> res                           -- ^ The state passed from one "thing" to the next.    
            -> t a                           -- ^ A set of "things".
            -> Partial err res
-runPartial step st = go st . toList
+runPartial p st t = foldr k Okay t st
     where
-        go r []     = Okay r
-        go r (t:ts) = case step t r of
-            Right s -> go s ts
+        k x f r = case p x r of
+            Right s -> f s
+            Left  e -> Fail (Just r) e
+
+-- | A strict variant of 'runPartial'.
+runPartial' :: Foldable t
+            => (a -> res -> Either err res)  -- ^ A phase.
+            -> res                           -- ^ The state passed from one "thing" to the next.    
+            -> t a                           -- ^ A set of "things".
+            -> Partial err res
+runPartial' p st t = foldr k Okay t st
+    where
+        k x f r = case p x r of
+            Right s -> s `seq` f s
             Left  e -> Fail (Just r) e
 
 -- | Extracts the prefix contained within a 'Partial' value.
@@ -101,7 +113,11 @@ data Layered err upp
     | Error err
         -- ^ A simple 'Error' is emitted if the uppermost layer fails at the same point as the current layer
         --   (or earlier, but impossibly so). This means that the input is invalid regardless of the current layer.
-    deriving (Eq, Show)
+    deriving (Eq, Show, Read)
+
+instance Spannable err => Spannable (Layered err upp) where
+    toSpan (LayerError err _) = toSpan err
+    toSpan (Error err)        = toSpan err
 
 -- | Executes a phase in the current layer. 
 --   If it fails, then the phase is executed in the uppermost layer to decide what kind of failure occurred.
