@@ -164,6 +164,17 @@ clause :: H.Match l -> (H.Name l, [H.Pat l])
 clause (H.Match _ name pats _ _)          = (name, pats)
 clause (H.InfixMatch _ pat name pats _ _) = (name, pat : pats)
 
+-- | Moves clauses whose patterns are all variables or wildcards below all other clauses.
+--   The relative order of clauses is preserved.
+catchAll :: [H.Match l] -> [H.Match l]
+catchAll ms = r ++ c
+    where
+        (c, r) = partition (all catchesAll . snd . clause) ms
+        catchesAll (H.PVar _ _)    = True
+        catchesAll (H.PWildCard _) = True
+        catchesAll (H.PParen _ p)  = catchesAll p
+        catchesAll _               = False
+
 -- | A function is identified by its patterns.
 instance Identifiable (H.Match ann) where
     type Identifier (H.Match ann) = [Ann H.Pat ann]
@@ -383,7 +394,7 @@ instance Superimposable (H.Decl ann) where
         return (H.DataDecl l dn ctx hd cons derivs)
     H.FunBind l ms1 --> H.FunBind _ ms2
         | length (nub [length (snd (clause m)) | m <- ms1 ++ ms2]) == 1
-        = fmap (H.FunBind l) (ms1 --> ms2)
+        = fmap (H.FunBind l . catchAll) (ms1 --> ms2)
     H.InstDecl l overlap rule decls1 --> H.InstDecl _ _ _ decls2 = do
         decls <- fromMaybe [] decls1 --> fromMaybe [] decls2
         return (H.InstDecl l overlap rule (if null decls then Nothing else Just decls))
@@ -472,47 +483,33 @@ flattenTokens = (=<<) flattenToken
         flattenToken dir = return dir
 
 -- | Precedences of tokens, where a higher number binds tighter than a lower one.
---   The (relative) precedences of tokens corresponding to operators borrow directly from Haskell.
+--   The (relative) precedences of tokens borrow approximately from Haskell, but
+--   operator precedence is handled internally using a precedence climbing algorithm.
 --   Operator associativity is defined within the parser files themselves.
---
---   Note that the precedence resolution mechanism here is slightly weaker than precedence climbing. 
---   In Happy files, tokens with the same precedence but different associativity cannot 
---   share a precedence level. Consequently, superimposition must order such tokens 
---   sequentially in precedence lists. As a result, Layered Haskell accepts expressions that 
---   GHC would normally reject, like @x . y !! z@.
 -- 
 --   ==== __Precedences__
---
---   Tokens where superimposition diverges from GHC are marked with a @!@.
 --
 --   > LAM                0
 --   > 'in'               1
 --   > 'else'             2
---   > '$'                3
---   > '||'               4
---   > '&&'               5
---   > '==' '/='          6
---   > '<' '>' '<=' '>='  7
---   > ':' '++'           8
---   > '+' '-'            9
---   > '*'               10
---   > NEG               11 !
---   > '.' '!!'          12 !
+--   > BINOP '+' '-' ...  3
+--   > NEG                4
 precs :: Map String Int
 precs = Map.fromList
     [ ("LAM",    0)
     , ("'in'",   1)
     , ("'else'", 2)
+    , ("BINOP",  3)
     , ("'$'",    3)
-    , ("'||'",   4)
-    , ("'&&'",   5)
-    , ("'=='",   6), ("'/='",  6)
-    , ("'<'",    7), ("'>'",   7), ("'<='",  7), ("'>='", 7)
-    , ("':'",    8), ("'++'",  8)
-    , ("'+'",    9), ("'-'",   9)
-    , ("'*'",   10)
-    , ("NEG",   11)
-    , ("'.'",   12), ("'!!'", 12)
+    , ("'||'",   3)
+    , ("'&&'",   3)
+    , ("'=='",   3), ("'/='",  3)
+    , ("'<'",    3), ("'>'",   3), ("'<='",  3), ("'>='", 3)
+    , ("':'",    3), ("'++'",  3)
+    , ("'+'",    3), ("'-'",   3)
+    , ("'*'",    3)
+    , ("'.'",    3), ("'!!'",  3)
+    , ("NEG",    4)
     ]
 
 -- | Groups precedence directives by the (numeric) precedence and associativity of the 
