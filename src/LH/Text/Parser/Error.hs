@@ -78,7 +78,7 @@ data LHsTextError
         --
         --   'PossibleEq' is emitted in cases where it can be inferred that @\'=\'@ was probably used mistakenly. (That is, in place of @\'==\'@.)
         --   This occurs when the erroneous token was 'LHsTkEq' and @\'==\'@ was an expected token. Note that this heuristic does miss some cases where
-        --   'PossibleEq' might apply due to the way Happy decides which tokens were expected. One such case is @x = y = 2@.'
+        --   'PossibleEq' might apply due to the way Happy decides which tokens were expected. One such case is @x = y = 2@.
     | OpPrec          !(LHsSpan, Maybe Text, Assoc) !(LHsSpan, Text, Assoc)
         -- ^ A parse error indicating a precedence clash between two operators, emitted by Happy.
         --
@@ -88,10 +88,12 @@ data LHsTextError
         --
         --   The first two arguments are the spans of the offending operator and the prefix operator, respectively.
         --   The (optional) third argument is the pretty-printed version of the offending operator.
-        --   For instance, @a + -b@ produces @'NegPrec' ... ('Just' "+")@, while @- -a@ produces @'NegPrec' ... 'Nothing'@. 
+        --   
+        --       * @a + -b@ produces @'NegPrec' ... ('Just' "+")@.
+        --       * @- -a@ produces @'NegPrec' ... 'Nothing'@.
     deriving (Eq, Show, Read)
 
--- | For 'LHsTextError's containing multiple spans, spans are joined (using '(><)').
+-- | For 'LHsTextError's containing multiple spans, spans are joined using '(><)'.
 instance Spannable LHsTextError where
     toSpan (LexicalError pos _)             = spanFrom pos 0
     toSpan (UnclosedComment pos)            = spanFrom pos 0
@@ -372,7 +374,7 @@ exprReason pos (L (LHsSpan s n) e) = case e of
     Upp.LHsLet ds b  -> asum (fmap (declReason pos) ds) <|> exprReason pos b
     Upp.LHsApp f x   -> exprReason pos f <|> exprReason pos x
     Upp.LHsPre _ | s <= pos && pos <= n ->
-        Just "prefix operators are not enabled"
+        Just $ areNotEnabled "prefix operators" <> ", or" <+> isNotEnabled "this operator"
     Upp.LHsBin _ l r -> exprReason pos l <|> exprReason pos r
     Upp.LHsNeg x     -> exprReason pos x
     Upp.LHsIf c t f  -> exprReason pos c <|> exprReason pos t <|> exprReason pos f
