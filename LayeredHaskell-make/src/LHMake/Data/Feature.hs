@@ -100,7 +100,6 @@ data Feature = Feature
     }
 
 -- | Builds a 'Feature' \(f\) specified in terms of values of type 'Dependency'.
---   The two 'Dependency' arguments are automatically converted into the respective normal forms. See 'cnf' and 'dnf'.
 --   
 --   The filepaths 'feature' expects are relative to @LayeredHaskell-make\/src\/LH\/Feature\/@.
 feature
@@ -111,8 +110,8 @@ feature
     -> Dependency        -- ^ What implies \(f\). See 'impliedBy'.
     -> Bool              -- ^ Whether \(f\) may only be enabled automatically. See 'hidden'.
     -> Feature
-feature desc modls gram depends implied hide =
-    Feature desc (map qualify modls) (fmap qualify gram) (cnf depends) (dnf implied) hide
+feature desc modls gram depends implied =
+    Feature desc (map qualify modls) (fmap qualify gram) (cnf depends) (dnf implied)
     where qualify file = "LayeredHaskell-make" </> "src" </> "LHMake" </> "Feature" </> file
 
 -------------------------------------------------------------------------------
