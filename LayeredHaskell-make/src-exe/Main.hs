@@ -72,10 +72,10 @@ help = do
     putStrLn "ls <arg>   : A list of..."
     putStrLn "    ...    = none  :  ...features"
     putStrLn "    ...    = a     :  ...all features"
-    putStrLn "    ...    = c     :  ...all non-redundant feature combinations"
+    putStrLn "    ...    = c     :  ...all layers (valid sets of features)"
     putStrLn "    ...    = d     :  ...all feature dependencies and implications"
     putStrLn "set <args> : Enable a set of features"
-    putStrLn "     ....  = Any feature combination from 'ls c', separated by spaces"
+    putStrLn "     ....  = Features separated by spaces"
     putStrLn "show       : The set of currently enabled features"
     putStrLn "version    : The version"
 

@@ -8,12 +8,11 @@ This project uses [Cabal](https://www.haskell.org/cabal/), a package manager for
 
 | Command  | What it does |
 | -------- | ------- |
-|`cabal --version`|Prints the Cabal version. **This project has been tested against Cabal v3.12.1.0.**|
+|`cabal --version`| Prints the Cabal version. **This project has been tested against Cabal v3.12.1.0.** |
 | `cabal update`  | Refreshes the local list of known packages from [Hackage](https://hackage.haskell.org/), the central package archive for Haskell. |
 | `cabal build` | Compiles libraries and executables within the current project. |
 | `cabal run`  | Compiles and executes the project's main executable. |
-| `cabal repl` | Opens an interactive session loaded with the project's components. |
-| `cabal test` | Compiles and executes the project's test suites, which can be found [here](test/). The test suite uses the [hspec](https://hackage.haskell.org/package/hspec) testing framework. |
+| `cabal test` | Compiles and executes the project's test suites, which can be found [here](test/). |
 | `cabal haddock` | Generates [Haddock](https://hackage.haskell.org/package/haddock) HTML documentation for the project. |
 
 The `.cabal` file for this project can be found [here](LayeredHaskell.cabal).
@@ -25,7 +24,7 @@ This practice should hopefully minimize breaking changes.
 
 ## What should I know before contributing?
 
-There is a [simple Haskell CI workflow](.github/workflows/haskell.yml) that checks whether [all tests](test/) pass before pushing to or making a pull request on `main`.
+There is a [simple Haskell CI workflow](.github/workflows/ci.yml) that checks whether [all tests](test/) pass before pushing to or making a pull request on `main`.
 It would be prudent to invoke `cabal test` on your local machine before attempting to make a change to `main`. 
 Outside of this, it is your responsibility to ensure documentation (including comments) is up to date and reflects the implementation.
 
