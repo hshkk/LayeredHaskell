@@ -208,7 +208,7 @@ allTests = fmap (map toTest) layers
     where
         toTest entry =
             let names = map fst (filter snd entry)
-            in Test ("tests for " ++ concat names)
+            in Test (concat names)
                     names
                     (inputsFor (map fst entry))
 
@@ -1725,6 +1725,10 @@ l =
         "x = (a,)"
         (failWithParseError [] (at 1 8 9))
     , TestInput
+        "cons pattern without parentheses"
+        "f x:xs = x"
+        (failWithParseError [] (at 1 4 5))
+    , TestInput
         "unclosed list type"
         "x :: [A"
         (failWithParseError [] (at 1 8 8))
@@ -1829,6 +1833,10 @@ lb =
         "trailing binary operator in a tuple"
         "x = (1 +, 2)"
         (failWithParseError [] (at 1 9 10))
+    , TestInput
+        "negative integer in cons pattern without parentheses"
+        "f -1:xs = xs"
+        (failWithParseError [] (at 1 3 4))
     ]
 
 pl :: [ParserTestInput]
