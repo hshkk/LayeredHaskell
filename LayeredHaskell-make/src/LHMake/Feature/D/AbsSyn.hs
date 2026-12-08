@@ -36,13 +36,13 @@ data LHsDecl
 
 {-# WARNING LHsType "D has no accessible patterns. The following is only used when F is enabled." #-}
 data LHsPat
-    = LHsPCon Id (Seq (L LHsPat))   -- ^ A pattern constructor.
-                                    --   The parser for D explicitly does not parse this,
-                                    --   but it must be included since D need not be enabled alongside F,
-                                    --   which does provide patterns in equations (or case expressions).
+    = LHsPCon Id (Seq (L LHsPat))     -- ^ A pattern constructor.
+                                      --   The parser for D explicitly does not parse this,
+                                      --   but it must be included since D need not be enabled alongside F,
+                                      --   which does provide patterns in equations (or case expressions).
     deriving (Eq, Show, Read)
 
 -- | A type.
 data LHsType
-    = LHsTyCon Id (Seq (L LHsType)) -- ^ A type constructor.
+    = LHsTyCon Id (Seq (L LHsType))   -- ^ A type constructor.
     deriving (Eq, Show, Read)

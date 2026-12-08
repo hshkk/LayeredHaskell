@@ -29,8 +29,8 @@ import Data.Sequence  (Seq)
 import LH.Data.SrcLoc (L)
 
 data LHsExpr
-    = LHsList (Seq (L LHsExpr))     -- ^ A list expression.
-    | LHsTuple (Seq (L LHsExpr))    -- ^ A tuple expression.
+    = LHsList (Seq (L LHsExpr))          -- ^ A list expression.
+    | LHsTuple (Seq (L LHsExpr))         -- ^ A tuple expression.
 -- | A binary operator. 
 --
 --   Note that binary operations in LHsExpr are provided by F, which L depends on.

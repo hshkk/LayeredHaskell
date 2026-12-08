@@ -373,8 +373,12 @@ exprReason pos (L (LHsSpan s n) e) = case e of
     Upp.LHsTuple xs  -> between pos xs (areNotEnabled "tuples") <|> asum (fmap (exprReason pos) xs)
     Upp.LHsLet ds b  -> asum (fmap (declReason pos) ds) <|> exprReason pos b
     Upp.LHsApp f x   -> exprReason pos f <|> exprReason pos x
+    -- This isn't optimal, but I don't think it's possible to differentiate
+    -- between disabled prefix operators and a disabled binary operator in this context.
+    -- The issue is that the position pointed to is the binary operator itself (via the Bin nonterminal),
+    -- and not the beginning of '(' Bin ')'. This is partly due to the fact that '(' is part of the base grammar.
     Upp.LHsPre _ | s <= pos && pos <= n ->
-        Just $ areNotEnabled "prefix operators" <> ", or" <+> isNotEnabled "this operator"
+        Just $ areNotEnabled "prefix notation" <> ", or" <+> isNotEnabled "this operator"
     Upp.LHsBin _ l r -> exprReason pos l <|> exprReason pos r
     Upp.LHsNeg x     -> exprReason pos x
     Upp.LHsIf c t f  -> exprReason pos c <|> exprReason pos t <|> exprReason pos f
