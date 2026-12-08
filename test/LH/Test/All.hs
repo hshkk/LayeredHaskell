@@ -6,16 +6,18 @@
 {-# LANGUAGE TypeFamilies      #-}
 module LH.Test.All (spec) where
 
-import Control.Monad    (forM, forM_, unless, void)
-import Data.Foldable    (foldrM)
-import Data.Sequence    (Seq)
-import Data.Text        (Text)
-import Data.Vector      ((!))
+import Control.Exception (finally)
+import Control.Monad     (forM, forM_, unless, void)
+import Data.Foldable     (foldrM)
+import Data.List         (isPrefixOf)
+import Data.Sequence     (Seq)
+import Data.Text         (Text)
+import Data.Vector       ((!))
 import System.Directory
-import System.Exit      (ExitCode (..))
+import System.Exit       (ExitCode (..))
 import System.FilePath
-import System.IO.Temp   (withSystemTempDirectory)
-import System.Process   (readProcessWithExitCode)
+import System.IO.Temp    (withSystemTempDirectory)
+import System.Process    (readProcessWithExitCode)
 
 import Test.Hspec
 
@@ -44,9 +46,6 @@ spec = case allTests of
         -- Build the LayeredHaskell library.
         aroundAll withLexer $
         -- Then, for each testcase...
-        -- Then, for each testcase...
-        
-        -- Then, for each testcase...
         forM_ tests $ \(Test name layer inps) ->
             -- ...construct a temporary directory
             --    to which necessary files are copied, like the lexer.
@@ -58,9 +57,17 @@ spec = case allTests of
                 testPhase "typechecker" "Typechecker"         (tiTC     inps)
                 testPhase "interpreter" "Interpreter"         (tiInterp inps)
 
+-- Writes a GHC environment file into the working directory, which is removed afterwards.
+withGHCEnv :: IO a -> IO a
+withGHCEnv act = do
+    files <- envFiles
+    _ <- run "cabal" ["build", "--only-dependencies", "--enable-tests", "--write-ghc-environment-files=always"]
+    act `finally` (envFiles >>= mapM_ removeFile . filter (`notElem` files))
+    where envFiles = fmap (filter (".ghc.environment." `isPrefixOf`)) (listDirectory ".")
+
 -- Compiles the lexer, and places it into a temporary directory for reuse.
 withLexer :: (FilePath -> IO ()) -> IO ()
-withLexer k = withSystemTempDirectory "LayeredHaskell-lexer" $ \dir -> do
+withLexer k = withGHCEnv $ withSystemTempDirectory "LayeredHaskell-lexer" $ \dir -> do
     compile "src" dir ".x" $ \inp out ->
         run "alex" [inp, "-g", "-o", out]
     k dir
@@ -86,8 +93,8 @@ testPhase name driverDir inps = unless (null inps) $ describe name $
     where
         build k (lexerDir, dir) = do
             let exe = dir </> name <.> exeExtension
-            _ <- run "cabal"
-                [ "exec", "--", "ghc", "-O0", "-j", "-w", "-hide-package", "LayeredHaskell"
+            _ <- run "ghc"
+                [ "-O0", "-w", "-hide-package", "LayeredHaskell"
                 , "-i" ++ dir, "-i" ++ lexerDir, "-isrc", "-outputdir", dir </> "build" </> name
                 , "-o", exe, "test" </> "LH" </> "Test" </> driverDir </> "Driver" <.> "hs" ]
             files <- forM (zip [0 :: Int ..] inps) $ \(i, TestInput _ src _) -> do
