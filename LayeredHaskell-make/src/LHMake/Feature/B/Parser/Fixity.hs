@@ -40,7 +40,7 @@ negPrec = 6
 negOpContext :: LHsLexeme -> LHsOpContext
 negOpContext m = LHsOpContext (Fixity AssocLeft negPrec) (LHsSNeg (toSpan m))
 
--- | Parses a prefix operator. By default, this doesn't do anything meaningful.
+-- | Parses a prefix operator.
 pre :: LHsOpContext -> [LHsOpThing] -> LHsParser (L LHsExpr, [LHsOpThing])
 pre ctx@(LHsOpContext (Fixity _ p) op) (LHsTNeg m : ts)
     | p >= negPrec = 
