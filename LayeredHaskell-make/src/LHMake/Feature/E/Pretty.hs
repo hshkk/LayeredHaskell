@@ -12,6 +12,7 @@ Stability   : experimental
 This module provides a pretty-printer for E.
 -}
 {-# LANGUAGE OverloadedStrings #-}
+{-# OPTIONS_HADDOCK hide       #-}
 module LH.Feature.Pretty (
     -- * Pretty-printing
     pprProg, pprDecl, 
