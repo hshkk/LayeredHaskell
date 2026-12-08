@@ -38,10 +38,6 @@ module LH.Feature.Parser (
     '('  { LHsLexeme _ LHsTkLParen     }
     ')'  { LHsLexeme _ LHsTkRParen     }
 
-%left  LAM
-%right '$'
-%right '.'
-
 %%
 
 -------------------------------------------------------------------------------
@@ -50,24 +46,23 @@ module LH.Feature.Parser (
 -------------------------------------------------------------------------------
 -- Expressions
 
-Expr :: { L LHsExpr }
-     : '\\' PatApp '->' Expr %prec LAM { L ($1 >< $4) (LHsLam (un $2) $4) }
-     | Expr '$' Expr                   { L ($1 >< $3) (LHsBin LHsFunApp  $1 $3) }
-     | Expr '.' Expr                   { L ($1 >< $3) (LHsBin LHsFunComp $1 $3) }
+LExpr :: { L LHsExpr }
+    : '\\' PatApp '->' Expr
+                      { L ($1 >< $4) (LHsLam (un $2) $4) }
 
 Atom :: { L LHsExpr }
-    : '(' Bin ')' { L ($1 >< $3) (LHsPre $2) }
+    : '(' Bin ')'     { L ($1 >< $3) (LHsPre $2) }
 
-Bin :: { LHsBin }
-    : '$'         { LHsFunApp  }
-    | '.'         { LHsFunComp }
+Bin :: { L LHsBin }
+    : '$'             { bin $1 LHsFunApp  }
+    | '.'             { bin $1 LHsFunComp }
 
 -------------------------------------------------------------------------------
 -- Patterns
 
 -- A sequence of patterns (separated by juxtaposition).
 Pats :: { Seq (L LHsPat) }
-     : PatApp         { un $1 }
+    : PatApp          { un $1 }
 
 PatAtom :: { L LHsPat }
     : var             { L (toSpan $1) (LHsPVar (ident $1)) }

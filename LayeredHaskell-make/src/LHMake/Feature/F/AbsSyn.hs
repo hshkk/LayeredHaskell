@@ -12,14 +12,16 @@ Stability   : experimental
 This module provides abstract syntax definitions for F.
 -}
 module LH.Feature.AbsSyn (
-    -- ** Expressions and values
+    -- * Expressions
     LHsExpr (..),
     -- ** Binary operators
     LHsBin (..),
     -- ** Patterns
     LHsPat (..),
-    -- ** Types
+    -- * Types
     LHsType (..),
+    -- * Operator fixities
+    fixityOf
     ) where
 
 import Data.Sequence  (Seq)
@@ -29,8 +31,7 @@ import LH.Data.SrcLoc (L)
 -- | An expression.
 data LHsExpr
     = LHsLam (Seq (L LHsPat)) (L LHsExpr)     -- ^ A lambda abstraction.
-    | LHsBin  LHsBin (L LHsExpr) (L LHsExpr)  -- ^ A binary operation.
-    | LHsPre  LHsBin                          -- ^ A binary operator written in prefix form.
+    | LHsPre (L LHsBin)                       -- ^ A binary operator written in prefix form.
 
 -- | A binary operator.
 data LHsBin
@@ -46,3 +47,8 @@ data LHsPat
 -- | A type.
 data LHsType
     = LHsTyFn (L LHsType) (L LHsType) -- ^ A function type.
+
+-- | Maps operators to their fixities.
+fixityOf :: LHsBin -> Fixity
+fixityOf LHsFunComp = Fixity AssocRight 9
+fixityOf LHsFunApp  = Fixity AssocRight 0

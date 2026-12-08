@@ -12,7 +12,7 @@ Stability   : experimental
 This module provides abstract syntax definitions for P.
 -}
 module LH.Feature.AbsSyn (
-    -- ** Types
+    -- * Types
     LHsType (..),
     ) where
 

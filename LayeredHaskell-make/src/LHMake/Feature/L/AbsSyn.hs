@@ -12,14 +12,16 @@ Stability   : experimental
 This module provides abstract syntax definitions for L.
 -}
 module LH.Feature.AbsSyn (
-    -- ** Expressions
+    -- * Expressions
     LHsExpr (..),
     -- ** Binary operators
     LHsBin (..),
     -- ** Patterns
     LHsPat (..),
-    -- ** Types
-    LHsType (..)
+    -- * Types
+    LHsType (..),
+    -- * Operator fixities
+    fixityOf
     ) where
 
 import Data.Sequence  (Seq)
@@ -45,3 +47,9 @@ data LHsPat
 data LHsType
     = LHsTyList (L LHsType)              -- ^ The list type.
     | LHsTyTuple (Seq (L LHsType))       -- ^ A tuple type.
+
+-- | Maps operators to their fixities.
+fixityOf :: LHsBin -> Fixity
+fixityOf LHsListIndex  = Fixity AssocLeft  9
+fixityOf LHsListCons   = Fixity AssocRight 5
+fixityOf LHsListAppend = Fixity AssocRight 5

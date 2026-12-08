@@ -148,47 +148,64 @@ type Registry = Map FeatureName Feature
 registry :: Registry
 registry = Map.fromList
     [ ("E", feature "Expressions"
-                    ["E" </> "AbsSyn" <.> "hs"]
+                    [ "E" </> "AbsSyn" <.> "hs"
+                    , "E" </> "Pretty" <.> "hs"
+                    , "E" </> "Parser" </> "Fixity" <.> "hs" ]
                     (Just ("E" </> "Parser" <.> "y"))
                     None
                     None
                     True)
     , ("B", feature "Basic types"
-                    ["B" </> "AbsSyn" <.> "hs"]
+                    [ "B" </> "AbsSyn" <.> "hs"
+                    , "B" </> "Pretty" <.> "hs"
+                    , "B" </> "Parser" </> "Fixity" <.> "hs" ]
                     (Just ("B" </> "Parser" <.> "y"))
                     (Has "E")
                     None
                     False)
     , ("D", feature "Monomorphic algebraic datatypes"
-                    ["D" </> "AbsSyn" <.> "hs"]
+                    [ "D" </> "AbsSyn" <.> "hs"
+                    , "D" </> "Pretty" <.> "hs" ]
                     (Just ("D" </> "Parser" <.> "y"))
                     (Has "E")
                     None
                     False)
     , ("F", feature "Functions"
-                    ["F" </> "AbsSyn" <.> "hs"]
+                    [ "F" </> "AbsSyn" <.> "hs"
+                    , "F" </> "Pretty" <.> "hs" ]
                     (Just ("F" </> "Parser" <.> "y"))
                     (Has "B" \/ Has "D")
                     None
                     False)
     , ("C", feature "Case expressions"
-                    ["C" </> "AbsSyn" <.> "hs"]
+                    [ "C" </> "AbsSyn" <.> "hs"
+                    , "C" </> "Pretty" <.> "hs" ]
                     (Just ("C" </> "Parser" <.> "y"))
                     None
                     (Has "D" /\ Has "F")
                     True)
     , ("P", feature "Prenex polymorphism"
-                    ["P" </> "AbsSyn" <.> "hs"]
+                    [ "P" </> "AbsSyn" <.> "hs"
+                    , "P" </> "Pretty" <.> "hs" ]
                     (Just ("P" </> "Parser" <.> "y"))
                     (Has "D")
                     None
                     False)
     , ("L", feature "List and tuple syntax"
-                    ["L" </> "AbsSyn" <.> "hs"]
+                    [ "L" </> "AbsSyn" <.> "hs"
+                    , "L" </> "Pretty" <.> "hs" ]
                     (Just ("L" </> "Parser" <.> "y"))
                     (Has "D" /\ Has "F")
                     None
                     False)
+    , ("X", feature "Infix operators"
+                    [ "X" </> "AbsSyn" <.> "hs"
+                    , "X" </> "Pretty" <.> "hs"
+                    , "X" </> "Parser" </> "Fixity" <.> "hs" ]
+                    (Just ("X" </> "Parser" <.> "y"))
+                    None
+                    (Has "B" \/ Has "F")
+                    True)
     ]
 
 -------------------------------------------------------------------------------

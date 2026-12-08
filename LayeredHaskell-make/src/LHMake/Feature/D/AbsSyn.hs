@@ -14,7 +14,7 @@ This module provides abstract syntax definitions for D.
 module LH.Feature.AbsSyn (
     -- * Declarations
     LHsDecl (..),
-    -- ** Types
+    -- * Types
     LHsType (..),
     ) where
 
@@ -40,6 +40,7 @@ data LHsPat
                                     --   The parser for D explicitly does not parse this,
                                     --   but it must be included since D need not be enabled alongside F,
                                     --   which does provide patterns in equations (or case expressions).
+    deriving (Eq, Show, Read)
 
 -- | A type.
 data LHsType

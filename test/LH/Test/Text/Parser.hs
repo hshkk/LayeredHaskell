@@ -21,6 +21,7 @@ import qualified Data.Sequence as Seq
 import qualified Data.Vector   as Vec (fromList)
 
 import LH.Control.Partial   (Partial (..), Layered (..))
+import LH.Data.Fixity       (Assoc (AssocNone))
 import LH.Data.SrcLoc       
     (Spannable (toSpan), emptySpan, 
      LHsSpan (..), LHsPos (..), L (..))
@@ -223,6 +224,10 @@ parseError, possibleEq :: LHsSpan -> LHsTextError
 parseError sp = ParseError sp LHsTkEOF Nothing []
 possibleEq sp = PossibleEq sp []
 
+opPrec, negPrec :: LHsSpan -> LHsSpan -> LHsTextError
+opPrec  sp1 sp2 = OpPrec (sp1, Nothing, AssocNone) (sp2, "", AssocNone)
+negPrec sp1 sp2 = NegPrec sp1 sp2 Nothing
+
 -- Locations ------------------------------------------------------------------
 
 -- Constructs a single-line span.
@@ -252,10 +257,10 @@ app :: L LHsExpr -> L LHsExpr -> L LHsExpr
 app g x = toL (LHsApp g x)
 
 bin :: LHsBin -> L LHsExpr -> L LHsExpr -> L LHsExpr
-bin op x y = toL (LHsBin op x y)
+bin op x y = toL (LHsBin (toL op) x y)
 
 pre :: LHsBin -> L LHsExpr
-pre = toL . LHsPre
+pre = toL . LHsPre . toL
 
 neg :: L LHsExpr -> L LHsExpr
 neg = toL . LHsNeg
@@ -708,7 +713,7 @@ b =
     , ParseResult
         "negation binds tighter than multiplication"
         "x = - a * b"
-        (okay [eqn "x" none (bin LHsMul (neg (var "a")) (var "b"))])
+        (okay [eqn "x" none (neg (bin LHsMul (var "a") (var "b")))])
     , ParseResult
         "negation binds tighter than addition"
         "x = -a + b"
@@ -716,15 +721,15 @@ b =
     , ParseResult
         "negation as the right operand"
         "x = a * - b"
-        (okay [eqn "x" none (bin LHsMul (var "a") (neg (var "b")))])
+        (failWithError [eqn "x" none (var "a")] (negPrec (at 1 7 8) (at 1 9 10)))
     , ParseResult
         "negation after subtraction"
         "x = a - - b"
-        (okay [eqn "x" none (bin LHsSub (var "a") (neg (var "b")))])
+        (failWithError [eqn "x" none (var "a")] (negPrec (at 1 7 8) (at 1 9 10)))
     , ParseResult
         "negation after subtraction without separating spaces"
         "x = a - -1"
-        (okay [eqn "x" none (bin LHsSub (var "a") (neg (int 1)))])
+        (failWithError [eqn "x" none (var "a")] (negPrec (at 1 7 8) (at 1 9 10)))
     , ParseResult
         "negation of a parenthesized negation"
         "x = - (-a)"
@@ -734,17 +739,13 @@ b =
         "x = -f a"
         (okay [eqn "x" none (neg (app (var "f") (var "a")))])
     , ParseResult
-        "two minus signs separated by a space aren't considered a comment"
-        "x = a - -b"
-        (okay [eqn "x" none (bin LHsSub (var "a") (neg (var "b")))])
-    , ParseResult
         "two minus signs with no separating spaces starts a single-line comment"
         "x = a --b"
         (okay [eqn "x" none (var "a")])
     , ParseResult
         "double negation without parentheses"
         "x = - - a"
-        (okay [eqn "x" none (neg (neg (var "a")))])
+        (failWithError [] (negPrec (at 1 5 6) (at 1 7 8)))
     , ParseResult
         "if expression"
         "x = if a then b else c"
@@ -789,14 +790,14 @@ b =
         "successive binary operators"
         "x = a + + b"
         (failWithParseError [eqn "x" none (var "a")] (at 1 9 10))
-    -- , ParseResult
-    --     "comparison is non-associative"
-    --     "x = a < b < c"
-    --     (failWithParseError [eqn "x" none (bin LHsLt (var "a") (var "b"))] (at 1 11 12))
-    -- , ParseResult
-    --     "equality is non-associative"
-    --     "x = a == b == c"
-    --     (failWithParseError [eqn "x" none (bin LHsEq (var "a") (var "b"))] (at 1 12 14))
+    , ParseResult
+        "comparison is non-associative"
+        "x = a < b < c"
+        (failWithError [eqn "x" none (bin LHsLt (var "a") (var "b"))] (opPrec (at 1 7 8) (at 1 11 12)))
+    , ParseResult
+        "equality is non-associative"
+        "x = a == b == c"
+        (failWithError [eqn "x" none (bin LHsEq (var "a") (var "b"))] (opPrec (at 1 7 9) (at 1 12 14)))
     , ParseResult
         "if expression without an else branch"
         "x = if a then b"

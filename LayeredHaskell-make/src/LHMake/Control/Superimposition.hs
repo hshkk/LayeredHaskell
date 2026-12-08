@@ -60,19 +60,14 @@ module LHMake.Control.Superimposition (
     -- ** Identifiers
     PragmaId (..), DeclId (..), DirectiveId (..),
     -- ** Flattening lists
-    flattenPragmas, flattenDecls, flattenTokens,
-    -- ** Token precedences
-    precs, groupPrecs
+    flattenPragmas, flattenDecls, flattenTokens
     ) where
 
 import Control.Applicative ((<|>))
 import Data.Char           (isSpace)
 import Data.Functor        (void)
 import Data.List           (nub, partition)
-import Data.Map            (Map)
 import Data.Maybe          (catMaybes, fromMaybe)
-
-import qualified Data.Map as Map
 
 import qualified Happy.Frontend.AbsSyn        as Y
 import qualified Happy.Frontend.PrettyGrammar as Y
@@ -457,7 +452,6 @@ data DirectiveId
     = Token     String  -- ^ A @%token@ directive, one per token.
     | Name      String  -- ^ A @%name@ or @%partial@ directive.
     | Attribute String  -- ^ The @%attribute@ directive.
-    | Prec      String  -- ^ A @%left@, @%right@, or @%nonassoc@ directive, one per token.
     | Other     String  -- ^ Any other directive.
     deriving Eq
 
@@ -466,80 +460,22 @@ instance Identifiable (Y.Directive String) where
     identify (Y.TokenSpec [(name, _)]) = Right (Token name)
     identify (Y.TokenName name _ _)    = Right (Name name)
     identify (Y.TokenAttribute name _) = Right (Attribute name)
-    identify (Y.TokenLeft [name])      = Right (Prec name)
-    identify (Y.TokenRight [name])     = Right (Prec name)
-    identify (Y.TokenNonassoc [name])  = Right (Prec name)
     identify dir                       = Right (Other (takeWhile (/= ' ') (show dir)))
 
--- | Splits @x a b@ into @x a@ and @x b@, where @x@ ranges over the @%token@, @%left@, @%right@, and @%nonassoc@ directives.
+-- | Splits @%token a b@ into @%token a@ and @%token b@.
 --   All other directives are left as is.
 flattenTokens :: [Y.Directive String] -> [Y.Directive String]
 flattenTokens = (=<<) flattenToken
     where
-        flattenToken (Y.TokenSpec specs)    = map (Y.TokenSpec . return) specs
-        flattenToken (Y.TokenLeft toks)     = map (Y.TokenLeft . return) toks
-        flattenToken (Y.TokenRight toks)    = map (Y.TokenRight . return) toks
-        flattenToken (Y.TokenNonassoc toks) = map (Y.TokenNonassoc . return) toks
+        flattenToken (Y.TokenSpec specs) = map (Y.TokenSpec . return) specs
         flattenToken dir = return dir
 
--- | Precedences of tokens, where a higher number binds tighter than a lower one.
---   The (relative) precedences of tokens borrow approximately from Haskell, but
---   operator precedence is handled internally using a precedence climbing algorithm.
---   Operator associativity is defined within the parser files themselves.
--- 
---   ==== __Precedences__
---
---   > LAM                0
---   > 'in'               1
---   > 'else'             2
---   > BINOP '+' '-' ...  3
---   > NEG                4
-precs :: Map String Int
-precs = Map.fromList
-    [ ("LAM",    0)
-    , ("'in'",   1)
-    , ("'else'", 2)
-    , ("BINOP",  3)
-    , ("'$'",    3)
-    , ("'||'",   3)
-    , ("'&&'",   3)
-    , ("'=='",   3), ("'/='",  3)
-    , ("'<'",    3), ("'>'",   3), ("'<='",  3), ("'>='", 3)
-    , ("':'",    3), ("'++'",  3)
-    , ("'+'",    3), ("'-'",   3)
-    , ("'*'",    3)
-    , ("'.'",    3), ("'!!'",  3)
-    , ("NEG",    4)
-    ]
-
--- | Groups precedence directives by the (numeric) precedence and associativity of the 
---   involved tokens. If a token with an unknown precedence is encountered, an error is emitted.
---   
---   Note that the numeric precedences come from 'precs', while the associativities come from the parser files themselves.
---   Consequently, the order in which token precedence is specified within the parser files is ignored,
---   since 'groupPrecs' sorts tokens into the expected order anyway.
-groupPrecs :: [Y.Directive String] -> LHsMakeError [Y.Directive String]
-groupPrecs prios = do
-    tokPrecs <- mapM precOf toks
-    return
-        [ dir toksAtPrec
-        | prec <- [0 .. maximum precs]
-        , dir  <- [Y.TokenLeft, Y.TokenRight, Y.TokenNonassoc]
-        , let toksAtPrec = [tok | (tok, p) <- tokPrecs, p == prec, dir [tok] `elem` prios]
-        , not (null toksAtPrec) ]
-    where
-        toks       = concatMap Y.getPrioNames prios
-        precOf tok = maybe (Left ("Unknown precedence for: " ++ tok)) (\p -> Right (tok, p)) (Map.lookup tok precs)
-
 -- | Directives are first flattened (see 'flattenTokens'), then merged as much as possible.
---   Precedence directives are merged with respect to numeric precedences (see 'precs').
 instance Superimposable (Y.AbsSyn String) where
     Y.AbsSyn dirs1 rules1 --> Y.AbsSyn dirs2 rules2 = do
-        merged  <- flattenTokens dirs1 --> flattenTokens dirs2
-        rules   <- rules1 --> rules2
-        let (prios, others) = partition (`elem` Y.getPrios merged) merged
-        grouped <- groupPrecs prios
-        return (Y.AbsSyn (others ++ grouped) rules)
+        merged <- flattenTokens dirs1 --> flattenTokens dirs2
+        rules  <- rules1 --> rules2
+        return (Y.AbsSyn merged rules)
 
 -- | Happy grammars are superimposed by first superimposing the header and footer as a Haskell module.
 --   Then, each rule is superimposed.
