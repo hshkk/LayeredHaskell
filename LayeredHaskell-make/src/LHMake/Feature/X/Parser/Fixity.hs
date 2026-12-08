@@ -1,6 +1,6 @@
 {- |
 Module      : LH.Feature.Parser.Fixity
-Description : Fixity resolution.
+Description : Precedence resolution.
 Copyright   : (c) Hangil Kim, 2026
                   Kairon Johnson, 2026
                   Leonidas Sallos, 2026
@@ -9,7 +9,7 @@ License     : MIT
 Maintainer  : kimhang@oregonstate.edu
 Stability   : experimental
 
-This module provides actions for parsing infix operators.
+This module provides a precedence climbing algorithm for parsing infix and prefix operators.
 -}
 {-# OPTIONS_HADDOCK hide #-}
 module LH.Feature.Parser.Fixity (
@@ -22,7 +22,7 @@ module LH.Feature.Parser.Fixity (
 import Control.Monad.Except (throwError)
 import Data.Text            (Text)
 
-import LH.Data.Fixity       (Fixity (..), Assoc (..))
+import LH.Data.Fixity       (LHsFixity (..), LHsAssoc (..))
 import LH.Data.SrcLoc
 import LH.Feature.AbsSyn    (fixityOf, LHsExpr (LHsBin), LHsBin (..)) 
 import LH.Feature.Pretty    (pprBin)
@@ -35,7 +35,7 @@ data LHsOpThing
     | LHsTBin (L LHsBin)
 
 -- | An operator context contains the operator "enclosing" the expression being parsed.
-data LHsOpContext = LHsOpContext Fixity LHsOpState
+data LHsOpContext = LHsOpContext LHsFixity LHsOpState
 
 -- | The state of the operator context is a sum type of binary and prefix operators.
 data LHsOpState = LHsSNone | LHsSBin LHsSpan Text
@@ -48,13 +48,13 @@ opState LHsSNone = undefined
 
 -- | The initial operator context.
 initOpContext :: LHsOpContext
-initOpContext = LHsOpContext (Fixity AssocNone (-1)) LHsSNone
+initOpContext = LHsOpContext (LHsFixity AssocNone (-1)) LHsSNone
 
 -- | Constructs an expression from a list of LHsOpThings.
 resolve :: [LHsOpThing] -> LHsParser (L LHsExpr)
 resolve = fmap fst . pre initOpContext
 
--- A feature providing infix operators is expected to define a map fixityOf :: LHsBin -> Fixity in AbsSyn.hs.
+-- A feature providing infix operators is expected to define a map fixityOf :: LHsBin -> LHsFixity in AbsSyn.hs.
 
 -- | Parses a prefix operator. By default, this doesn't do anything meaningful.
 pre :: LHsOpContext -> [LHsOpThing] -> LHsParser (L LHsExpr, [LHsOpThing])
@@ -65,7 +65,7 @@ pre _ _ = undefined
 -- | Parses an infix operator.
 bin :: LHsOpContext -> L LHsExpr -> [LHsOpThing] -> LHsParser (L LHsExpr, [LHsOpThing])
 bin _ e1 [] = return (e1, [])
-bin ctx@(LHsOpContext (Fixity a p) op) e1 ts@(LHsTBin op' : ts') =
+bin ctx@(LHsOpContext (LHsFixity a p) op) e1 ts@(LHsTBin op' : ts') =
     case compare p p' of
         GT -> return (e1, ts)
         LT -> rotate
@@ -75,10 +75,10 @@ bin ctx@(LHsOpContext (Fixity a p) op) e1 ts@(LHsTBin op' : ts') =
                let (sp, t) = opState op
                in throwError (OpPrec (sp, t, a) (toSpan op', pprBin (un op'), a'))
     where
-        Fixity a' p' = fixityOf (un op')
+        LHsFixity a' p' = fixityOf (un op')
         rotate = do
             (e2, ts'') <- 
-                pre (LHsOpContext (Fixity a' p') (LHsSBin (toSpan op') (pprBin (un op')))) ts'
+                pre (LHsOpContext (LHsFixity a' p') (LHsSBin (toSpan op') (pprBin (un op')))) ts'
             bin ctx (L (e1 >< e2) (LHsBin op' e1 e2)) ts''
 -- The following case should never occur by definition of the grammar.
 bin _ _ _ = undefined

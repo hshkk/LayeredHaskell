@@ -1,6 +1,6 @@
 {- |
 Module      : LH.Feature.Parser.Fixity
-Description : Fixity resolution.
+Description : Precedence resolution.
 Copyright   : (c) Hangil Kim, 2026
                   Kairon Johnson, 2026
                   Leonidas Sallos, 2026
@@ -9,7 +9,7 @@ License     : MIT
 Maintainer  : kimhang@oregonstate.edu
 Stability   : experimental
 
-This module provides actions for parsing infix operators and negation (prefix operators).
+This module provides a precedence climbing algorithm for parsing infix and prefix operators.
 -}
 {-# OPTIONS_HADDOCK hide #-}
 module LH.Feature.Parser.Fixity () where

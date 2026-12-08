@@ -68,15 +68,15 @@ data LHsPat
     deriving (Eq, Show, Read)
 
 -- | Maps operators to their fixities.
-fixityOf :: LHsBin -> Fixity
-fixityOf LHsMul = Fixity AssocLeft  7
-fixityOf LHsAdd = Fixity AssocLeft  6
-fixityOf LHsSub = Fixity AssocLeft  6
-fixityOf LHsEq  = Fixity AssocNone  4
-fixityOf LHsNeq = Fixity AssocNone  4
-fixityOf LHsLt  = Fixity AssocNone  4
-fixityOf LHsGt  = Fixity AssocNone  4
-fixityOf LHsLte = Fixity AssocNone  4
-fixityOf LHsGte = Fixity AssocNone  4
-fixityOf LHsAnd = Fixity AssocRight 3
-fixityOf LHsOr  = Fixity AssocRight 2
+fixityOf :: LHsBin -> LHsFixity
+fixityOf LHsMul = LHsFixity AssocLeft  7
+fixityOf LHsAdd = LHsFixity AssocLeft  6
+fixityOf LHsSub = LHsFixity AssocLeft  6
+fixityOf LHsEq  = LHsFixity AssocNone  4
+fixityOf LHsNeq = LHsFixity AssocNone  4
+fixityOf LHsLt  = LHsFixity AssocNone  4
+fixityOf LHsGt  = LHsFixity AssocNone  4
+fixityOf LHsLte = LHsFixity AssocNone  4
+fixityOf LHsGte = LHsFixity AssocNone  4
+fixityOf LHsAnd = LHsFixity AssocRight 3
+fixityOf LHsOr  = LHsFixity AssocRight 2

@@ -49,7 +49,7 @@ data LHsType
     | LHsTyTuple (Seq (L LHsType))       -- ^ A tuple type.
 
 -- | Maps operators to their fixities.
-fixityOf :: LHsBin -> Fixity
-fixityOf LHsListIndex  = Fixity AssocLeft  9
-fixityOf LHsListCons   = Fixity AssocRight 5
-fixityOf LHsListAppend = Fixity AssocRight 5
+fixityOf :: LHsBin -> LHsFixity
+fixityOf LHsListIndex  = LHsFixity AssocLeft  9
+fixityOf LHsListCons   = LHsFixity AssocRight 5
+fixityOf LHsListAppend = LHsFixity AssocRight 5

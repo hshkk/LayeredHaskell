@@ -49,6 +49,6 @@ data LHsType
     = LHsTyFn (L LHsType) (L LHsType)         -- ^ A function type.
 
 -- | Maps operators to their fixities.
-fixityOf :: LHsBin -> Fixity
-fixityOf LHsFunComp = Fixity AssocRight 9
-fixityOf LHsFunApp  = Fixity AssocRight 0
+fixityOf :: LHsBin -> LHsFixity
+fixityOf LHsFunComp = LHsFixity AssocRight 9
+fixityOf LHsFunApp  = LHsFixity AssocRight 0

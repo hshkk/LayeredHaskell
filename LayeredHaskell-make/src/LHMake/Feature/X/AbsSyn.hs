@@ -24,7 +24,7 @@ module LH.Feature.AbsSyn (
 
 import Data.Sequence  (Seq)
 
-import LH.Data.Fixity (Fixity (..), Assoc (..))
+import LH.Data.Fixity (LHsFixity (..), LHsAssoc (..))
 import LH.Data.SrcLoc (L)
 
 data LHsExpr

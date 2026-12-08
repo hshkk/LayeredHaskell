@@ -28,14 +28,14 @@ module LH.Text.Parser.Error (
     layerReason, declReason, exprReason, typeReason,
     ) where
 
-import Control.Applicative ((<|>))
-import Data.Char           (isAscii)
-import Data.Foldable       (asum)
-import Data.Maybe          (isJust, fromMaybe)
-import Data.Sequence       (Seq(..))
-import Data.Text           (Text)
+import Control.Applicative     ((<|>))
+import Data.Char               (isAscii)
+import Data.Foldable           (asum)
+import Data.Maybe              (isJust, fromMaybe)
+import Data.Sequence           (Seq(..))
+import Data.Text               (Text)
 
-import Errata              (errataSimple)
+import Errata                  (errataSimple)
 
 import qualified Data.Sequence as Seq
 import qualified Data.Text     as Text
@@ -43,7 +43,7 @@ import qualified Data.Text     as Text
 import LH.Control.Partial 
     (Partial (..), prefixOf, Layered (..))
 import LH.Data.Error
-import LH.Data.Fixity          (Assoc (..))
+import LH.Data.Fixity          (LHsAssoc (..), pprAssoc)
 import LH.Data.SrcLoc 
     (LHsPos (..), LHsSpan (..), L (..), Spannable (..), (><))
 import LH.Text.Parser.Brackets (LHsBracket(LHsBracket), pprOpenBracketType)
@@ -79,7 +79,7 @@ data LHsTextError
         --   'PossibleEq' is emitted in cases where it can be inferred that @\'=\'@ was probably used mistakenly. (That is, in place of @\'==\'@.)
         --   This occurs when the erroneous token was 'LHsTkEq' and @\'==\'@ was an expected token. Note that this heuristic does miss some cases where
         --   'PossibleEq' might apply due to the way Happy decides which tokens were expected. One such case is @x = y = 2@.
-    | OpPrec          !(LHsSpan, Maybe Text, Assoc) !(LHsSpan, Text, Assoc)
+    | OpPrec          !(LHsSpan, Maybe Text, LHsAssoc) !(LHsSpan, Text, LHsAssoc)
         -- ^ A parse error indicating a precedence clash between two operators, emitted by Happy.
         --
         --   The two arguments contain the spans, pretty-printed versions, and associativities of the offending operators.
@@ -131,7 +131,7 @@ errorCodePrefix = "T"
 --   +-------------------------------+-----------------------------+
 --   | @T99@                         | Layer-specific syntax error |
 --   +-------------------------------+-----------------------------+
-instance LHsHasErrorCode (Layered LHsTextError a) where
+instance HasErrorCode (Layered LHsTextError a) where
     errorCodeWith (Error (LexicalError _ _))  
         = errorCode errorCodePrefix "00"
     errorCodeWith (Error (UnclosedComment _)) 
@@ -283,12 +283,6 @@ parseErrorLabel :: LHsToken -> Label
 parseErrorLabel LHsTkVSemi  = "a new definition starts here, but the previous one is incomplete"
 parseErrorLabel LHsTkVClose = "something before this is incomplete"
 parseErrorLabel _           = unexpected
-
--- | Pretty-prints an operator associativity.
-pprAssoc :: Assoc -> Text
-pprAssoc AssocLeft  = "left-associative"
-pprAssoc AssocRight = "right-associative"
-pprAssoc AssocNone  = "non-associative"
 
 -- | The wording for /layer-specific/ syntax errors are mostly defined within this instance.
 instance LHsError (Layered LHsTextError Upp.LHsProg) where

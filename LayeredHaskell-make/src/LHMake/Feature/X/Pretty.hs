@@ -17,7 +17,7 @@ module LH.Feature.Pretty (
     pprExpr
     ) where
 
-import LH.Data.Fixity    (Fixity (..), Assoc (..))
+import LH.Data.Fixity    (LHsFixity (..), LHsAssoc (..))
 import LH.Feature.AbsSyn (fixityOf)
 
 -------------------------------------------------------------------------------
@@ -33,5 +33,5 @@ pprExprPrec y t (LHsBin op e1 e2) =
         , pprBin (un op)
         , pprExprPrec (if a == AssocRight then q else q + 1) (t && not w) (un e2) ]
     where
-        Fixity a q = fixityOf (un op)
+        LHsFixity a q = fixityOf (un op)
         w = q < y

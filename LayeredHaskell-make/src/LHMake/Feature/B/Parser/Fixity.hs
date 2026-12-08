@@ -1,6 +1,6 @@
 {- |
 Module      : LH.Feature.Parser.Fixity
-Description : Fixity resolution.
+Description : Precedence resolution.
 Copyright   : (c) Hangil Kim, 2026
                   Kairon Johnson, 2026
                   Leonidas Sallos, 2026
@@ -9,7 +9,7 @@ License     : MIT
 Maintainer  : kimhang@oregonstate.edu
 Stability   : experimental
 
-This module provides actions for parsing negation (prefix operators).
+This module provides a precedence climbing algorithm for parsing infix and prefix operators.
 -}
 {-# LANGUAGE OverloadedStrings #-}
 module LH.Feature.Parser.Fixity (
@@ -38,11 +38,11 @@ negPrec = 6
 
 -- | The operator context for prefix negation.
 negOpContext :: LHsLexeme -> LHsOpContext
-negOpContext m = LHsOpContext (Fixity AssocLeft negPrec) (LHsSNeg (toSpan m))
+negOpContext m = LHsOpContext (LHsFixity AssocLeft negPrec) (LHsSNeg (toSpan m))
 
 -- | Parses a prefix operator. By default, this doesn't do anything meaningful.
 pre :: LHsOpContext -> [LHsOpThing] -> LHsParser (L LHsExpr, [LHsOpThing])
-pre ctx@(LHsOpContext (Fixity _ p) op) (LHsTNeg m : ts)
+pre ctx@(LHsOpContext (LHsFixity _ p) op) (LHsTNeg m : ts)
     | p >= negPrec = 
         let (sp, t) = opState op
         in throwError (NegPrec sp (toSpan m) t)
