@@ -98,23 +98,23 @@ alexInputPrevChar = aiPrev
 newtype LHsParser a = LHsParser (ExceptT LHsTextError (State LHsState) a)
     deriving (Functor, Applicative, Monad, MonadState LHsState, MonadError LHsTextError)
 
--- | Runs a 'LHsParser' against an input 'Text'.
+-- | Runs a 'LHsParser' against an input 'Text' in a given 'LHsParserMode'.
 runLHsParserWith :: LHsParserMode -> LHsParser a -> Text -> (Either LHsTextError a, LHsState)
 runLHsParserWith mode (LHsParser m) src = 
     runState (runExceptT m) initState
         where
             initState = LHsState (AlexInput (LHsPos 1 1) '\n' [] src) [] [] [] Nothing mode 
 
--- | Runs a 'LHsParser' against an input 'Text'.
+-- | Runs a 'LHsParser' against an input 'Text' in 'Strict' mode, discarding the resultant state.
 runLHsParser :: LHsParser a -> Text -> Either LHsTextError a
 runLHsParser p src = fst (runLHsParserWith Strict p src)
 
 -- | The parser mode.
 data LHsParserMode
     = Strict
-        -- ^ Strict parsing terminates as soon as an error occurs.
+        -- ^ /Strict/ parsing terminates as soon as an error occurs.
     | Lenient !(Maybe Text)
-        -- ^ Lenient parsing parses the maximal acceptable prefix before an error.
+        -- ^ /Lenient/ parsing parses the maximal acceptable prefix before an error.
         --   The argument contains the leftover text. (One could call it a /suffix/!)
 
 -------------------------------------------------------------------------------

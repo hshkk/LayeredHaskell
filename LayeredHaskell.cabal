@@ -78,11 +78,16 @@ library
         LH.Control.Partial
         LH.Data.Error
         LH.Data.Error.Pretty
+        LH.Data.Fixity
         LH.Data.SrcLoc
         LH.Feature.AbsSyn
         LH.Feature.Parser
+        LH.Feature.Parser.Fixity
+        LH.Feature.Pretty
         LH.Feature.Upp.AbsSyn
         LH.Feature.Upp.Parser
+        LH.Feature.Upp.Parser.Fixity
+        LH.Feature.Upp.Pretty
         LH.Interpreter.Monad
         LH.Text.Lexer
         LH.Text.Parser.Brackets
@@ -101,21 +106,25 @@ library
     autogen-modules:
         LH.Feature.AbsSyn
         LH.Feature.Parser
+        LH.Feature.Parser.Fixity
+        LH.Feature.Pretty
         LH.Feature.Upp.AbsSyn
         LH.Feature.Upp.Parser
+        LH.Feature.Upp.Parser.Fixity
+        LH.Feature.Upp.Pretty
 
     -- LANGUAGE extensions used by modules in this package.
     -- other-extensions:
 
     -- Other library packages from which modules are imported.
     build-depends:    
-        , array       ^>=0.5.8
-        , base        ^>=4.18.3.0
-        , bytestring  ^>=0.11.5
-        , containers  ^>=0.6.7
-        , errata      ^>=0.4.0
-        , mtl         ^>=2.3.1
-        , text        ^>=2.0.2
+        , array      ^>=0.5.8
+        , base       ^>=4.18.3.0
+        , bytestring ^>=0.11.5
+        , containers ^>=0.6.7
+        , errata     ^>=0.4.0
+        , mtl        ^>=2.3.1
+        , text       ^>=2.0.2
 
     build-tool-depends:
         , alex:alex   ^>=3.2.7.4
@@ -171,8 +180,8 @@ test-suite LayeredHaskell-test
 
     -- Modules included in this executable, other than Main.
     other-modules:
+        LH.Test.All
         LH.Test.Text.Lexer
-        LH.Test.Text.Parser
 
     -- LANGUAGE extensions used by modules in this package.
     -- other-extensions:

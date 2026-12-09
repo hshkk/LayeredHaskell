@@ -19,26 +19,26 @@ module LH.Feature.Parser (
     parseProgram
     ) where
 
-import Control.Monad.Except (throwError)
+import Control.Monad.Except       (throwError)
 import Control.Monad.State.Strict (get)
 
-import Data.Char     (isSpace)
-import Data.Sequence (Seq, (|>), (<|))
-import Data.Text     (Text)
+import Data.Char                  (isSpace)
+import Data.Sequence              (Seq, (|>), (<|))
+import Data.Text                  (Text)
 
-import qualified Data.Sequence as Seq
-import qualified Data.Text     as Text
+import qualified Data.Sequence    as Seq
+import qualified Data.Text        as Text
 
-import LH.Control.Partial     (Partial)
-import LH.Data.Error          (Label)
+import LH.Control.Partial         (Partial)
+import LH.Data.Error              (Label)
 import LH.Data.SrcLoc
 import LH.Feature.AbsSyn
 import LH.Text.Lexer
-import LH.Text.Parser.Error   (LHsTextError (ParseError, PossibleEq), prevLabel)
-import LH.Text.Parser.ExpList (HappyExpList, toPhrases)
+import LH.Text.Parser.Error       (LHsTextError (ParseError, PossibleEq), prevLabel)
+import LH.Text.Parser.ExpList     (HappyExpList, toPhrases)
 import LH.Text.Parser.Monad
-import LH.Text.Parser.Partial (parse, lexer)
-import LH.Text.Pretty         ((<+>), quotes)
+import LH.Text.Parser.Partial     (parse, lexer)
+import LH.Text.Pretty             ((<+>), quotes)
 import LH.Text.Token
 }
 
@@ -65,8 +65,6 @@ import LH.Text.Token
     OPEN  { LHsLexeme _ LHsTkVOpen      }
     SEMI  { LHsLexeme _ LHsTkVSemi      }
     CLOSE { LHsLexeme _ LHsTkVClose     }
-
-%right 'in'
 
 %%
 
@@ -117,6 +115,13 @@ FunSig :: { L LHsDecl }
 -- Expressions
 
 Expr :: { L LHsExpr }
+    : Infix                    { $1 }
+
+-- This nonterminal is overridden whenever infix operators are enabled.
+Infix :: { L LHsExpr }
+    : LExpr                    { $1 }
+
+LExpr :: { L LHsExpr }
     : 'let' LetBlock 'in' Expr { L ($1><$4) (LHsLet $2 $4) }
     | App                      { $1 }
 
