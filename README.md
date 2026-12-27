@@ -24,7 +24,7 @@ Download the archive corresponding to your operating system from the [latest rel
 > [!NOTE]
 > If you do not see your operating system, you may have to follow the instructions in the [Building From Source](#building-from-source) section to build the binaries yourself.
 
-## Building From Source
+## Building from source
 
 If the executable fails to run, your machine may not be compatible with the operating system environments used to build the binaries on GitHub's servers. If so, you will have to build it yourself.
 
@@ -50,7 +50,7 @@ runghc scripts/Build.hs
 
 4. After the script finishes its execution, check `dist/LayeredHaskell-<os>`, where `<os>` is the name of your operating system. (This will in most cases match the names indicated at the beginning of the [Installation](#installation) section.) Inside you will find a set of executables generated specifically for your machine.
 
-## Local Development
+## Local development
 
 Execute the following commands.
 ```
@@ -67,7 +67,7 @@ cd LayeredHaskell
 
 This section applies only to developers.
 
-## Enabling Features
+## Enabling features
 
 To enable (or disable) features, execute the following.
 ```
@@ -96,7 +96,7 @@ For a list of *all* features (that is, including hidden ones), execute the follo
 cabal run LayeredHaskell-make -- ls a
 ```
 
-For a list of all valid feature combinations, execute the following.
+For a list of all layers (that is, feature combinations), execute the following.
 ```
 cabal run LayeredHaskell-make -- ls c
 ```

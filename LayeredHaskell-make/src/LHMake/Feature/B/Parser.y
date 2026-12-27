@@ -48,16 +48,6 @@ module LH.Feature.Parser (
     '('     { LHsLexeme _ LHsTkLParen  }
     ')'     { LHsLexeme _ LHsTkRParen  }
 
-%right    'else'
-%right    '||'
-%right    '&&'
-%nonassoc '==' '/='
-%nonassoc '<' '>' '<=' '>='
-%left     '+' '-'
-%left     '*'
--- Negation takes the highest precedence.
-%left NEG
-
 %%
 
 -------------------------------------------------------------------------------
@@ -66,37 +56,28 @@ module LH.Feature.Parser (
 -------------------------------------------------------------------------------
 -- Expressions
 
-Expr :: { L LHsExpr }
+Infix :: { [LHsOpThing] }
+    : '-' Infix             { LHsTNeg $1 : $2 }
+
+LExpr :: { L LHsExpr }
     : 'if' Expr 'then' Expr 'else' Expr 
-                            { L ($1 >< $6) (LHsIf $2 $4 $6)      }
-    | Expr '+' Expr         { L ($1 >< $3) (LHsBin LHsAdd $1 $3) }
-    | Expr '-' Expr         { L ($1 >< $3) (LHsBin LHsSub $1 $3) }
-    | Expr '*' Expr         { L ($1 >< $3) (LHsBin LHsMul $1 $3) }
-    | Expr '||' Expr        { L ($1 >< $3) (LHsBin LHsOr  $1 $3) }
-    | Expr '&&' Expr        { L ($1 >< $3) (LHsBin LHsAnd $1 $3) }
-    | Expr '<' Expr         { L ($1 >< $3) (LHsBin LHsLt  $1 $3) }
-    | Expr '>' Expr         { L ($1 >< $3) (LHsBin LHsGt  $1 $3) }
-    | Expr '<=' Expr        { L ($1 >< $3) (LHsBin LHsLte $1 $3) }
-    | Expr '>=' Expr        { L ($1 >< $3) (LHsBin LHsGte $1 $3) }
-    | Expr '==' Expr        { L ($1 >< $3) (LHsBin LHsEq  $1 $3) }
-    | Expr '/=' Expr        { L ($1 >< $3) (LHsBin LHsNeq $1 $3) }
-    | '-' Expr %prec NEG    { L ($1 >< $2) (LHsNeg $2)           }
+                            { L ($1 >< $6) (LHsIf $2 $4 $6) }
 
 Atom :: { L LHsExpr }
     : int         { int $1 }
 
-Bin :: { LHsBin }
-    : '+'         { LHsAdd }
-    | '-'         { LHsSub }
-    | '*'         { LHsMul }
-    | '||'        { LHsOr  }
-    | '&&'        { LHsAnd }
-    | '<'         { LHsLt  }
-    | '>'         { LHsGt  }
-    | '<='        { LHsLte }
-    | '>='        { LHsGte }
-    | '=='        { LHsEq  }
-    | '/='        { LHsNeq }
+Bin :: { L LHsBin }
+    : '+'         { bin $1 LHsAdd }
+    | '-'         { bin $1 LHsSub }
+    | '*'         { bin $1 LHsMul }
+    | '||'        { bin $1 LHsOr  }
+    | '&&'        { bin $1 LHsAnd }
+    | '<'         { bin $1 LHsLt  }
+    | '>'         { bin $1 LHsGt  }
+    | '<='        { bin $1 LHsLte }
+    | '>='        { bin $1 LHsGte }
+    | '=='        { bin $1 LHsEq  }
+    | '/='        { bin $1 LHsNeq }
 
 -------------------------------------------------------------------------------
 -- Patterns

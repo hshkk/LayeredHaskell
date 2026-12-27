@@ -28,14 +28,14 @@ module LH.Text.Parser.Error (
     layerReason, declReason, exprReason, typeReason,
     ) where
 
-import Control.Applicative ((<|>))
-import Data.Char           (isAscii)
-import Data.Foldable       (asum)
-import Data.Maybe          (isJust, fromMaybe)
-import Data.Sequence       (Seq(..))
-import Data.Text           (Text)
+import Control.Applicative     ((<|>))
+import Data.Char               (isAscii)
+import Data.Foldable           (asum)
+import Data.Maybe              (isJust, fromMaybe)
+import Data.Sequence           (Seq(..))
+import Data.Text               (Text)
 
-import Errata
+import Errata                  (errataSimple)
 
 import qualified Data.Sequence as Seq
 import qualified Data.Text     as Text
@@ -43,8 +43,9 @@ import qualified Data.Text     as Text
 import LH.Control.Partial 
     (Partial (..), prefixOf, Layered (..))
 import LH.Data.Error
+import LH.Data.Fixity          (LHsAssoc (..), pprAssoc)
 import LH.Data.SrcLoc 
-    (LHsPos (..), LHsSpan (..), L (..), Spannable (..))
+    (LHsPos (..), LHsSpan (..), L (..), Spannable (..), (><))
 import LH.Text.Parser.Brackets (LHsBracket(LHsBracket), pprOpenBracketType)
 import LH.Text.Pretty
     ((<+>), quotes)
@@ -78,13 +79,28 @@ data LHsTextError
         --   'PossibleEq' is emitted in cases where it can be inferred that @\'=\'@ was probably used mistakenly. (That is, in place of @\'==\'@.)
         --   This occurs when the erroneous token was 'LHsTkEq' and @\'==\'@ was an expected token. Note that this heuristic does miss some cases where
         --   'PossibleEq' might apply due to the way Happy decides which tokens were expected. One such case is @x = y = 2@.
+    | OpPrec          !(LHsSpan, Maybe Text, LHsAssoc) !(LHsSpan, Text, LHsAssoc)
+        -- ^ A parse error indicating a precedence clash between two operators, emitted by Happy.
+        --
+        --   The two arguments contain the spans, pretty-printed versions, and associativities of the offending operators.
+    | NegPrec         !LHsSpan !LHsSpan !(Maybe Text)
+        -- ^ A parse error indicating a precedence clash between prefix negation and another operator, emitted by Happy.
+        --
+        --   The first two arguments are the spans of the offending operator and the prefix operator, respectively.
+        --   The (optional) third argument is the pretty-printed version of the offending operator.
+        --   
+        --       * @a + -b@ produces @'NegPrec' ... ('Just' "+")@.
+        --       * @- -a@ produces @'NegPrec' ... 'Nothing'@.
     deriving (Eq, Show, Read)
 
+-- | For 'LHsTextError's containing multiple spans, spans are joined using '(><)'.
 instance Spannable LHsTextError where
-    toSpan (LexicalError pos _)  = spanFrom pos 0
-    toSpan (UnclosedComment pos) = spanFrom pos 0
-    toSpan (ParseError sp _ _ _) = sp
-    toSpan (PossibleEq sp _)     = sp
+    toSpan (LexicalError pos _)             = spanFrom pos 0
+    toSpan (UnclosedComment pos)            = spanFrom pos 0
+    toSpan (ParseError sp _ _ _)            = sp
+    toSpan (PossibleEq sp _)                = sp
+    toSpan (OpPrec (sp1, _, _) (sp2, _, _)) = sp1 >< sp2
+    toSpan (NegPrec sp1 sp2 _)              = sp1 >< sp2
 
 -- | The error code prefix for text-related errors is @T@.
 errorCodePrefix :: Text
@@ -107,11 +123,15 @@ errorCodePrefix = "T"
 --   +-------------------------------+-----------------------------+
 --   | @T12@                         | Possible incorrect @\'=\'@  |
 --   +-------------------------------+-----------------------------+
+--   | @T13@                         | Operator precedence         |
+--   +-------------------------------+-----------------------------+
+--   | @T14@                         | Prefix negation precedence  |
+--   +-------------------------------+-----------------------------+
 --   | __Layer-specific errors (@T90@-@T99@)__                     |
 --   +-------------------------------+-----------------------------+
 --   | @T99@                         | Layer-specific syntax error |
 --   +-------------------------------+-----------------------------+
-instance LHsHasErrorCode (Layered LHsTextError a) where
+instance HasErrorCode (Layered LHsTextError a) where
     errorCodeWith (Error (LexicalError _ _))  
         = errorCode errorCodePrefix "00"
     errorCodeWith (Error (UnclosedComment _)) 
@@ -121,6 +141,10 @@ instance LHsHasErrorCode (Layered LHsTextError a) where
         | otherwise      = errorCode errorCodePrefix "10"
     errorCodeWith (Error (PossibleEq _ _))   
         = errorCode errorCodePrefix "12"
+    errorCodeWith (Error (OpPrec _ _))
+        = errorCode errorCodePrefix "13"
+    errorCodeWith (Error (NegPrec _ _ _))
+        = errorCode errorCodePrefix "14"
     errorCodeWith (LayerError _ _)   
         = errorCode errorCodePrefix "99"
 
@@ -212,6 +236,47 @@ instance LHsError LHsTextError where
             exl = "expected" <+> Text.intercalate " or " exs
             possibleEqHint = 
                 Just $ maybeYouMeant (quotes "==") `since` usesForNot (quotes "==") "equality" (quotes "=")
+    buildError file err@(OpPrec (sp1, op1, a1) (sp2, op2, a2)) =
+        errataSimple
+            (Just $ errorCodeWith (Error err) <+> "Operator-related syntax error")
+            (underlines file sp2 label2 (Just (sp1, label1)))
+            body
+        where
+            label1 = maybe "negation" quotes op1 <+> "is" <+> pprAssoc a1
+            label2 
+                | op1 == Just op2 = ""
+                | otherwise = quotes op2 <+> "is" <+> pprAssoc a2 <+> 
+                              "and binds as tightly as" <+> maybe "negation" quotes op1
+            body = Just $ case op1 of
+                Just op1'
+                    -- An ad-hoc error emitted when students try to write a comparison like 'a < b < c'.
+                    | op1' `elem` comparisons && op2 `elem` comparisons
+                        -> maybeYouMeant $ quotes ("a" <+> op1' <+> "b && b" <+> op2 <+> "c")
+                    | otherwise
+                        -> maybeYouMeant $
+                            quotes ("(a" <+> op1' <+> "b)" <+> op2 <+> "c") <+> "or" <+>
+                            quotes ("a" <+> op1' <+> "(b" <+> op2 <+> "c)")
+                Nothing
+                    -> maybeYouMeant $
+                        quotes ("(- a)" <+> op2 <+> "b") <+> "or" <+>
+                        quotes ("- (a" <+> op2 <+> "b)")
+            comparisons = ["==", "/=", "<", "<=", ">", ">="]
+    buildError file err@(NegPrec sp1 sp2 op1) =
+        errataSimple
+            (Just $ errorCodeWith (Error err) <+> "Operator-related syntax error")
+            (underlines file sp2 label2 (Just (sp1, label1)))
+            body
+        where
+            (label1, label2) = case op1 of
+                Nothing   -> ("outer negation", "inner negation")
+                Just op1' -> (quotes op1' <+> "binds at least as tightly as negation", "")
+            body
+                | Nothing <- op1 = Just $ maybeYouMeant
+                    (quotes "-(-a)")
+                    `since` "double negation needs parenthesization"
+                | Just op1' <- op1 = Just $ maybeYouMeant
+                    (quotes ("a" <+> op1' <+> "(-b)"))
+                    `since` "negation needs parenthesization in this context"
 
 -- | Labels for unexpected tokens in 'ParseError's.
 parseErrorLabel :: LHsToken -> Label
@@ -302,12 +367,12 @@ exprReason pos (L (LHsSpan s n) e) = case e of
     Upp.LHsTuple xs  -> between pos xs (areNotEnabled "tuples") <|> asum (fmap (exprReason pos) xs)
     Upp.LHsLet ds b  -> asum (fmap (declReason pos) ds) <|> exprReason pos b
     Upp.LHsApp f x   -> exprReason pos f <|> exprReason pos x
-    Upp.LHsPre _ | s <= pos && pos <= n -> 
-        -- TODO: This isn't optimal, but I don't think it's possible to differentiate
-        --       between disabled prefix operators and a disabled binary operator in this context.
-        --       The issue is that the position pointed to is the binary operator itself (via the Bin nonterminal),
-        --       and not the beginning of '(' Bin ')'.
-        Just "prefix operators are not enabled, or this operator is not enabled"
+    -- This isn't optimal, but I don't think it's possible to differentiate
+    -- between disabled prefix operators and a disabled binary operator in this context.
+    -- The issue is that the position pointed to is the binary operator itself (via the Bin nonterminal),
+    -- and not the beginning of '(' Bin ')'. This is partly due to the fact that '(' is part of the base grammar.
+    Upp.LHsPre _ | s <= pos && pos <= n ->
+        Just $ areNotEnabled "prefix notation" <> ", or" <+> isNotEnabled "this operator"
     Upp.LHsBin _ l r -> exprReason pos l <|> exprReason pos r
     Upp.LHsNeg x     -> exprReason pos x
     Upp.LHsIf c t f  -> exprReason pos c <|> exprReason pos t <|> exprReason pos f

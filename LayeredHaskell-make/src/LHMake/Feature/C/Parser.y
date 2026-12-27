@@ -41,13 +41,20 @@ module LH.Feature.Parser (
 -------------------------------------------------------------------------------
 -- Expressions
 
-Expr :: { L LHsExpr }
-     : 'case' Expr 'of' OPEN CaseAlt CaseAlts End 
-       { let alts = $5 <| $6 in L ($1 ><* fmap snd alts) (LHsCase $2 alts) }
+Infix :: { [LHsOpThing] }
+    : Case Bin Infix        { LHsTOperand $1 : LHsTBin $2 : $3 }
+
+LExpr :: { L LHsExpr }
+    : Case                  { $1 }
+
+Case :: { L LHsExpr }
+    : 'case' Expr 'of' OPEN CaseAlt CaseAlts End 
+                            { let alts = $5 <| $6 in L ($1 ><* fmap snd alts) (LHsCase $2 alts) }
+
 
 CaseAlts :: { Seq LHsAlt }
-         : SEMI CaseAlt CaseAlts { $2 <| $3 }
-         | {- ε -}               { Seq.empty }
+    : SEMI CaseAlt CaseAlts { $2 <| $3 }
+    | {- ε -}               { Seq.empty }
 
 CaseAlt :: { LHsAlt }
-        : Pat '->' Expr          { ($1, $3) }
+    : Pat '->' Expr         { ($1, $3) }

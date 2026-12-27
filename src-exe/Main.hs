@@ -1,3 +1,14 @@
+{- |
+Module      : Main
+Description : The @LayeredHaskell@ executable.
+Copyright   : (c) Hangil Kim, 2026
+                  Leonidas Sallos, 2026
+                  Oscar Abelanet, 2026
+                  Kairon Johnson, 2026
+License     : MIT
+Maintainer  : kimhang@oregonstate.edu
+Stability   : experimental
+-}
 {-# LANGUAGE OverloadedStrings #-}
 module Main where
 

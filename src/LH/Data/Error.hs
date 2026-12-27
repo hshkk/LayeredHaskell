@@ -27,10 +27,13 @@ module LH.Data.Error (
     module LH.Data.Error.Pretty
     ) where
 
-import Data.Text (Text)
+import Data.Text     (Text)
 
 import Errata
-import Errata.Styles
+    (Errata (..), 
+     Block, blockConnected, blockSimple, 
+     prettyErrors)
+import Errata.Styles (fancyRedPointer, fancyRedStyle)
 
 import qualified Data.Text      as Text
 import qualified Data.Text.IO   as Text (putStrLn)

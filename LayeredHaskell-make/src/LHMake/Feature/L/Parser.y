@@ -37,9 +37,6 @@ module LH.Feature.Parser (
     ','  { LHsLexeme _ LHsTkComma    }
     '!!' { LHsLexeme _ LHsTkExclExcl }
 
-%right ':' '++'
-%left  '!!'
-
 %%
 
 -------------------------------------------------------------------------------
@@ -48,15 +45,10 @@ module LH.Feature.Parser (
 -------------------------------------------------------------------------------
 -- Expressions
 
-Expr :: { L LHsExpr }
-    : Expr ':' Expr                           { L ($1 >< $3) (LHsBin LHsListCons $1 $3)    }
-    | Expr '++' Expr                          { L ($1 >< $3) (LHsBin LHsListAppend $1 $3)  }
-    | Expr '!!' Expr                          { L ($1 >< $3) (LHsBin LHsListIndex $1 $3)   }
-
-Bin :: { LHsBin }
-    : ':'                                     { LHsListCons   }
-    | '++'                                    { LHsListAppend }
-    | '!!'                                    { LHsListIndex  }
+Bin :: { L LHsBin }
+    : ':'                                     { bin $1 LHsListCons   }
+    | '++'                                    { bin $1 LHsListAppend }
+    | '!!'                                    { bin $1 LHsListIndex  }
 
 Atom :: { L LHsExpr }
     : '[' ListExpr ']'                        { L ($1 >< $3) (LHsList $2)                  }

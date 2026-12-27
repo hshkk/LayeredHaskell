@@ -12,14 +12,16 @@ Stability   : experimental
 This module provides abstract syntax definitions for F.
 -}
 module LH.Feature.AbsSyn (
-    -- ** Expressions and values
+    -- * Expressions
     LHsExpr (..),
     -- ** Binary operators
     LHsBin (..),
     -- ** Patterns
     LHsPat (..),
-    -- ** Types
+    -- * Types
     LHsType (..),
+    -- * Operator fixities
+    fixityOf
     ) where
 
 import Data.Sequence  (Seq)
@@ -29,20 +31,24 @@ import LH.Data.SrcLoc (L)
 -- | An expression.
 data LHsExpr
     = LHsLam (Seq (L LHsPat)) (L LHsExpr)     -- ^ A lambda abstraction.
-    | LHsBin  LHsBin (L LHsExpr) (L LHsExpr)  -- ^ A binary operation.
-    | LHsPre  LHsBin                          -- ^ A binary operator written in prefix form.
+    | LHsPre (L LHsBin)                       -- ^ A binary operator written in prefix notation.
 
 -- | A binary operator.
 data LHsBin
-    = LHsFunApp                       -- ^ Function application.
-    | LHsFunComp                      -- ^ Function composition.
+    = LHsFunApp                               -- ^ Function application.
+    | LHsFunComp                              -- ^ Function composition.
     deriving (Eq, Show, Read)
 
 -- | A pattern.
 data LHsPat
-    = LHsPVar Id                      -- ^ A pattern variable.
-    | LHsPWild                        -- ^ The wildcard pattern.
+    = LHsPVar Id                              -- ^ A pattern variable.
+    | LHsPWild                                -- ^ The wildcard pattern.
 
 -- | A type.
 data LHsType
-    = LHsTyFn (L LHsType) (L LHsType) -- ^ A function type.
+    = LHsTyFn (L LHsType) (L LHsType)         -- ^ A function type.
+
+-- | Maps operators to their fixities.
+fixityOf :: LHsBin -> LHsFixity
+fixityOf LHsFunComp = LHsFixity AssocRight 9
+fixityOf LHsFunApp  = LHsFixity AssocRight 0

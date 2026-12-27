@@ -19,11 +19,11 @@ module LH.Feature.AbsSyn (
     LHsProg,
     -- * Declarations
     LHsDecl (..),
-    -- ** Expressions and values
+    -- * Expressions and values
     LHsExpr (..), LHsVal (..),
     -- ** Patterns
     LHsPat (..),
-    -- ** Types
+    -- * Types
     LHsType,
     -- * Environments
     LHsEnv, LHsTEnv
@@ -64,15 +64,10 @@ data LHsVal
 {-# WARNING LHsType "E has no accessible patterns. The following is only used when F is enabled." #-}
 -- | A pattern.
 data LHsPat
-    = LHsPVar Id                              -- ^ A pattern variable.
-                                              --   The parser for E explicitly does not parse this,
-                                              --   but it must be included since B and D need not be enabled alongside F,
-                                              --   which does provide patterns in equations.
-    deriving (Eq, Show, Read)
 
--- {-# WARNING LHsType "E has no types. It must be accompanied by B or D." #-}
--- -- | A type.
--- data LHsType
+{-# WARNING LHsType "E has no types. It must be accompanied by B or D." #-}
+-- | A type.
+data LHsType
 
 -- | Environments map variables to values.
 type LHsEnv = Map Id LHsVal

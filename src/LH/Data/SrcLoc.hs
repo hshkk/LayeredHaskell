@@ -12,6 +12,7 @@ Stability   : experimental
 This module provides definitions for locations in the source.
 'LHsPos' indicates a single position, whereas 'LHsSpan' indicates a set of positions.
 -}
+{-# LANGUAGE DeriveFunctor #-}
 module LH.Data.SrcLoc (
     -- * Source positions
     LHsPos (..), 
@@ -65,6 +66,9 @@ class Spannable a where
     -- | Converts a value into a span.
     toSpan :: a -> LHsSpan
 
+instance Spannable LHsPos where
+    toSpan pos = LHsSpan pos pos
+
 instance Spannable LHsSpan where
     toSpan = id
 
@@ -96,12 +100,14 @@ infixl 4 ><*
 -- Located values
 
 -- | A value paired with its span in the source.
---   'L' allows any language construct to be paired with a span, e.g., declarations, expressions, types, and patterns.
---   Error messages can then reference 'loc' for pointing to appropriate places in the source.
+--
+--   'L' allows any language construct (e.g., declarations, expressions, types, and patterns) to be paired with a span,
+--   which helps with constructing error messages that point to relevant places in the source.
 data L a = L 
     { loc :: LHsSpan    -- ^ A span in the source.
     , un  :: a          -- ^ A value.
     }
+    deriving Functor
 
 -- | @x :: 'L' a == y :: 'L' a@ \(\Longleftrightarrow\) @'un' x == 'un' y@.
 instance Eq a => Eq (L a) where

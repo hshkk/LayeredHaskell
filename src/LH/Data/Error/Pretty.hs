@@ -14,7 +14,7 @@ This module provides a number of type synonyms and helper functions to aid in th
 {-# LANGUAGE OverloadedStrings #-}
 module LH.Data.Error.Pretty (
     -- * Error codes
-    ErrorCode, LHsHasErrorCode (..), errorCode,
+    ErrorCode, HasErrorCode (..), errorCode,
     -- * Labels
     Label,
     -- ** Possible fixes
@@ -41,7 +41,7 @@ import LH.Text.Pretty ((<+>), (<&>))
 type ErrorCode = Text
 
 -- | A type that can be displayed as an error code.
-class LHsHasErrorCode a where
+class HasErrorCode a where
     -- | Creates an error code for an error.
     errorCodeWith :: a -> ErrorCode
 

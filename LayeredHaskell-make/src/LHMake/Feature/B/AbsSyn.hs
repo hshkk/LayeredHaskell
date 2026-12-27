@@ -19,7 +19,9 @@ module LH.Feature.AbsSyn (
     -- * Types
     LHsType (..),
     -- ** Patterns
-    LHsPat (..)
+    LHsPat (..),
+    -- * Operator fixities
+    fixityOf
     ) where
 
 import LH.Data.SrcLoc (L)
@@ -27,7 +29,6 @@ import LH.Data.SrcLoc (L)
 -- | An expression.
 data LHsExpr
     = LHsInt  Int                                 -- ^ An integer.
-    | LHsBin  LHsBin (L LHsExpr) (L LHsExpr)      -- ^ A binary operation.
     | LHsNeg  (L LHsExpr)                         -- ^ Negation.
     | LHsIf   (L LHsExpr) (L LHsExpr) (L LHsExpr) -- ^ An @if@ expression.
     -- Note that we do not need a dedicated Boolean representation, since LHsCon provides this already.
@@ -64,3 +65,18 @@ data LHsType
 data LHsPat
     = LHsPInt Int                      -- ^ A literal integer pattern.
     | LHsPCon Id (Seq (L LHsPat))      -- ^ A pattern constructor.
+    deriving (Eq, Show, Read)
+
+-- | Maps operators to their fixities.
+fixityOf :: LHsBin -> LHsFixity
+fixityOf LHsMul = LHsFixity AssocLeft  7
+fixityOf LHsAdd = LHsFixity AssocLeft  6
+fixityOf LHsSub = LHsFixity AssocLeft  6
+fixityOf LHsEq  = LHsFixity AssocNone  4
+fixityOf LHsNeq = LHsFixity AssocNone  4
+fixityOf LHsLt  = LHsFixity AssocNone  4
+fixityOf LHsGt  = LHsFixity AssocNone  4
+fixityOf LHsLte = LHsFixity AssocNone  4
+fixityOf LHsGte = LHsFixity AssocNone  4
+fixityOf LHsAnd = LHsFixity AssocRight 3
+fixityOf LHsOr  = LHsFixity AssocRight 2

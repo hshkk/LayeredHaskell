@@ -1,3 +1,14 @@
+{- |
+Module      : Main
+Description : The @LayeredHaskell-make@ executable.
+Copyright   : (c) Hangil Kim, 2026
+                  Leonidas Sallos, 2026
+                  Oscar Abelanet, 2026
+                  Kairon Johnson, 2026
+License     : MIT
+Maintainer  : kimhang@oregonstate.edu
+Stability   : experimental
+-}
 module Main (main) where
 
 import Data.Version       (showVersion)
@@ -7,7 +18,8 @@ import System.FilePath    ((</>))
 import qualified Paths_LayeredHaskell_make as LHMake (version)
 
 import LHMake.Data.Feature 
-    (superimpose, superimposeUpp, 
+    (Layer,
+     superimpose, superimposeUpp, 
      list, listAll, listDeps, 
      generate)
 import LHMake.Text.Label  (infoLabel, hintLabel, warnLabel, errLabel)
@@ -20,18 +32,14 @@ features = "LayeredHaskell-make" </> "src" </> "LHMake" </> "Feature" </> "Featu
 src :: FilePath
 src = "src"
 
--- | The @LayeredHaskell-make@ executable facilitates superimposition.
---   If @info@ is passed in as a command-line argument, 
---   a list of all possible (non-redundant) feature combinations is printed.
---   See 'generate'.
+-- | The @LayeredHaskell-make@ executable.
 main :: IO ()
 main = do
     args <- getArgs
     case args of
         [] -> do
             names <- getNames
-            superimpose names src
-            superimposeUpp src
+            make names
         -- General information
         ["help"]    -> help
         ["version"] -> version
@@ -56,13 +64,18 @@ main = do
             putStrLn $ warnLabel "One or more command-line arguments were given, but they are not recognized."
             putStrLn $ warnLabel "Proceeding as if there were none..."
             names <- getNames
-            superimpose names src
-            superimposeUpp src
+            make names
             putStrLn $ hintLabel "For a list of all commands, pass 'help' as an argument to LayeredHaskell-make."
     where
         getNames = do
             args <- readFile features
             return (filter (not . null) (lines args))
+
+-- | Generates source files.
+make :: Layer -> IO ()
+make names = do
+    superimpose names src
+    superimposeUpp src
 
 -- | Prints a succinct description for every command in @LayeredHaskell-make@.
 help :: IO ()
@@ -72,10 +85,10 @@ help = do
     putStrLn "ls <arg>   : A list of..."
     putStrLn "    ...    = none  :  ...features"
     putStrLn "    ...    = a     :  ...all features"
-    putStrLn "    ...    = c     :  ...all non-redundant feature combinations"
+    putStrLn "    ...    = c     :  ...all layers (valid sets of features)"
     putStrLn "    ...    = d     :  ...all feature dependencies and implications"
     putStrLn "set <args> : Enable a set of features"
-    putStrLn "     ....  = Any feature combination from 'ls c', separated by spaces"
+    putStrLn "     ....  = Features separated by spaces"
     putStrLn "show       : The set of currently enabled features"
     putStrLn "version    : The version"
 

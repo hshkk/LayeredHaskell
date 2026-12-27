@@ -23,6 +23,7 @@ Whenever the set of enabled features changes, the `LayeredHaskell` executable is
 |Functions and patterns|F|B or D|_none_|
 |Case expressions|C*|_none_|F and D|
 |List and tuple syntax|L|F and D|_none_|
+|Infix operators|X*|_none_|B or F|
 |(Prenex) polymorphism|P|D|_none_|
 
 Features marked with an asterisk (*) are _hidden_. These features cannot be enabled manually, since doing so might produce partial or ill-typed source files.
